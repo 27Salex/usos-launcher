@@ -72,6 +72,8 @@ val SearchBarRestHeight = 52.dp
 val SearchFieldHeight = 56.dp
 private val GridGap = 8.dp
 private val SmallTileHeight = 84.dp
+/** Apps por fila en la rejilla de resultados. */
+private const val APPS_PER_ROW = 4
 
 /**
  * Pantalla de busqueda. [progress] (0..1) lo anima el llamador en 250 ms: la barra viaja desde su sitio
@@ -134,6 +136,7 @@ fun SearchOverlay(
         var tab by rememberSaveable { mutableStateOf<String?>(null) }
         val tabbed = tabs && query.isBlank()
         val groups = if (tabbed && tab != null) allGroups.filter { it.section.name == tab }.ifEmpty { allGroups } else allGroups
+        val ranked = remember(items, query, pwaKeywords) { SearchFilter.ranked(items, query, pwaKeywords) }
         val showSettings = SearchFilter.matchesSettings(query)
         val listState = rememberLazyListState()
         Column(
@@ -204,19 +207,24 @@ fun SearchOverlay(
                         ) { UsosText(stringResource(R.string.search_settings), UsosType.Button, LocalAccent.current) }
                     }
                 }
-                if (groups.isEmpty() && !showSettings) {
+                if ((if (query.isBlank()) groups.isEmpty() else ranked.isEmpty()) && !showSettings) {
                     item(key = "empty") {
                         UsosText(stringResource(R.string.search_nothing), UsosType.Empty, UsosColors.TextSecondary, Modifier.padding(vertical = 8.dp))
                     }
                 }
-                groups.forEach { group ->
+                if (query.isNotBlank()) {
+                    // Con texto: una sola lista por exactitud, sin cabeceras de sección.
+                    items(ranked.chunked(APPS_PER_ROW), key = { row -> "r-" + row.first().app.key }) { row ->
+                        GridRow(row, onPick, onLongPick)
+                    }
+                } else groups.forEach { group ->
                     item(key = "h-" + group.section.name) {
                         UsosText(
                             stringResource(group.section.titleRes).uppercase(), UsosType.Label, UsosColors.TextSecondary,
                             Modifier.padding(top = 14.dp, bottom = 8.dp),
                         )
                     }
-                    items(group.items.chunked(4), key = { row -> group.section.name + row.first().app.key }) { row ->
+                    items(group.items.chunked(APPS_PER_ROW), key = { row -> group.section.name + row.first().app.key }) { row ->
                         GridRow(row, onPick, onLongPick)
                     }
                 }

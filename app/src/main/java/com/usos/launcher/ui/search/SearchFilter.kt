@@ -36,29 +36,44 @@ object SearchFilter {
      * solo se ven las web apps y el resto del texto filtra entre ellas.
      */
     fun groups(items: List<SearchItem>, query: String, pwaKeywords: Set<String> = emptySet()): List<SearchGroup> {
-        var q = normalize(query.trim())
-        var pool = items
-        pwaKeywords.firstOrNull { it.isNotEmpty() && (q == it || q.startsWith("$it ")) }?.let { k ->
-            pool = items.filter { isWebApp(it.app) }
-            q = q.removePrefix(k).trim()
-        }
-        val scored = if (q.isEmpty()) pool.map { it to 0 } else pool.mapNotNull { item -> score(item.app.label, q)?.let { item to it } }
-        val bySection = scored.groupBy { it.first.section }
+        val bySection = scored(items, query, pwaKeywords).groupBy { it.first.section }
         return groupOrder.mapNotNull { section ->
-            bySection[section]?.let { list ->
-                SearchGroup(
-                    section,
-                    list.sortedWith(compareBy({ it.second }, { normalize(it.first.app.label) }, { it.first.app.userSerial })).map { it.first },
-                )
-            }
+            bySection[section]?.let { list -> SearchGroup(section, list.sortedWith(byRelevance).map { it.first }) }
         }
     }
+
+    /**
+     * Resultados de una búsqueda con texto en UNA lista, sin importar la sección: primero los que empiezan igual,
+     * luego los que contienen el texto junto, luego los que lo tienen con letras en medio; a igual relevancia,
+     * alfabético.
+     */
+    fun ranked(items: List<SearchItem>, query: String, pwaKeywords: Set<String> = emptySet()): List<SearchItem> =
+        scored(items, query, pwaKeywords).sortedWith(byRelevance).map { it.first }
+
+    /** Orden de (app, relevancia): relevancia, nombre sin acentos y perfil (personal antes que trabajo). */
+    private val byRelevance: Comparator<Pair<SearchItem, Int>> =
+        compareBy({ it.second }, { normalize(it.first.app.label) }, { it.first.app.userSerial })
+
+    /** Apps que coinciden con su relevancia. Sin texto, todas con relevancia 0. Aplica el filtro de web apps. */
+    private fun scored(items: List<SearchItem>, query: String, pwaKeywords: Set<String>): List<Pair<SearchItem, Int>> {
+        var normalizedQuery = normalize(query.trim())
+        var pool = items
+        pwaKeywords.firstOrNull { it.isNotEmpty() && (normalizedQuery == it || normalizedQuery.startsWith("$it ")) }?.let { keyword ->
+            pool = items.filter { isWebApp(it.app) }
+            normalizedQuery = normalizedQuery.removePrefix(keyword).trim()
+        }
+        if (normalizedQuery.isEmpty()) return pool.map { it to 0 }
+        return pool.mapNotNull { item -> score(item.app.label, normalizedQuery)?.let { item to it } }
+    }
+
+    /** Desde cuántas letras cuenta «letras en orden con otras en medio» («am» encuentra «mAdiuM»). */
+    private const val MIN_SUBSEQUENCE_LENGTH = 2
 
     private fun compact(s: String) = s.filter { it.isLetterOrDigit() }
 
     /**
      * Relevancia (menor = mejor) o null si no coincide. Sin mayúsculas, acentos, espacios ni signos.
-     * 0 empieza igual · 1 empieza una palabra · 2 contiene · 3 iniciales · 4 letras en orden · 5 con erratas
+     * 0 empieza igual · 1 empieza una palabra · 2 contiene · 3 iniciales · 4 letras en orden (2+) · 5 con erratas
      * (desde 4 letras: 1 errata hasta 5, 2 desde 6, contra el inicio del nombre o de cada palabra).
      */
     fun score(label: String, normalizedQuery: String): Int? {
@@ -72,7 +87,7 @@ object SearchFilter {
             words.any { it.startsWith(q) } -> 1
             full.contains(q) -> 2
             q.length >= 2 && words.joinToString("") { it.take(1) }.startsWith(q) -> 3
-            q.length >= 3 && isSubsequence(q, full) -> 4
+            q.length >= MIN_SUBSEQUENCE_LENGTH && isSubsequence(q, full) -> 4
             q.length >= 4 && (listOf(full) + words).any { typoMatch(q, it) } -> 5
             else -> null
         }
