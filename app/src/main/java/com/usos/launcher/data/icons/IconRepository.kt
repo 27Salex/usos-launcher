@@ -10,6 +10,7 @@ import android.os.UserHandle
 import android.os.UserManager
 import android.util.LruCache
 import com.usos.launcher.data.sections.IconMode
+import com.usos.launcher.data.apps.PinnedShortcuts
 import com.usos.launcher.domain.AppEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,13 @@ class IconRepository(context: Context) {
             override fun onPackageChanged(packageName: String, user: UserHandle) = invalidate(packageName)
             override fun onPackageAdded(packageName: String, user: UserHandle) = invalidate(packageName)
             override fun onPackageRemoved(packageName: String, user: UserHandle) = invalidate(packageName)
+            // Accesos directos fijados: su paquete virtual no coincide con el real, se invalidan todos.
+            override fun onShortcutsChanged(packageName: String, shortcuts: MutableList<android.content.pm.ShortcutInfo>, user: UserHandle) {
+                synchronized(cache) {
+                    cache.snapshot().keys.filter { PinnedShortcuts.isPinned(it) }.forEach { cache.remove(it) }
+                }
+                _version.value++
+            }
             override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) =
                 packageNames.forEach { invalidate(it) }
             override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) {}
@@ -74,15 +82,13 @@ class IconRepository(context: Context) {
 
     private fun build(app: AppEntry, mode: IconMode, invert: Boolean, px: Int): LoadedIcon {
         val user = userManager.getUserForSerialNumber(app.userSerial) ?: return LoadedIcon(null, false)
-        val infos = launcherApps.getActivityList(app.packageName, user)
-        val info = infos.firstOrNull { it.componentName.className == app.activityName } ?: infos.firstOrNull()
-            ?: return LoadedIcon(null, false)
+        val source = iconSource(app, user) ?: return LoadedIcon(null, false)
         return when (mode) {
             IconMode.NONE -> LoadedIcon(null, false)
             // La insignia del perfil de trabajo solo en color.
-            IconMode.COLOR -> LoadedIcon(render(info.getBadgedIcon(density), px, 1f), tint = false)
+            IconMode.COLOR -> LoadedIcon(render(source.badged(), px, 1f), tint = false)
             IconMode.MONO -> {
-                val d = info.getIcon(density)
+                val d = source.plain()
                 val adaptive = d as? AdaptiveIconDrawable
                 val mono = adaptive?.monochrome
                 if (mono != null) {
@@ -113,6 +119,25 @@ class IconRepository(context: Context) {
                 }
             }
         }
+    }
+
+    /** De dónde sale el icono: sin insignia (monocromo) y con insignia del perfil (color). */
+    private class IconSource(val plain: () -> Drawable, val badged: () -> Drawable)
+
+    /** Icono de la actividad o, para un acceso directo fijado (`PinnedShortcuts`), el del acceso directo. */
+    private fun iconSource(app: AppEntry, user: UserHandle): IconSource? {
+        PinnedShortcuts.decode(app.packageName)?.let { (sourcePackage, shortcutId) ->
+            val query = LauncherApps.ShortcutQuery().setPackage(sourcePackage).setShortcutIds(listOf(shortcutId))
+                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+            val shortcut = runCatching { launcherApps.getShortcuts(query, user) }.getOrNull()?.firstOrNull() ?: return null
+            return IconSource(
+                plain = { launcherApps.getShortcutIconDrawable(shortcut, density) },
+                badged = { launcherApps.getShortcutBadgedIconDrawable(shortcut, density) },
+            )
+        }
+        val infos = launcherApps.getActivityList(app.packageName, user)
+        val info = infos.firstOrNull { it.componentName.className == app.activityName } ?: infos.firstOrNull() ?: return null
+        return IconSource(plain = { info.getIcon(density) }, badged = { info.getBadgedIcon(density) })
     }
 
     /** Dibuja [d] en un bitmap px x px; [scale] > 1 amplía el lienzo del drawable alrededor del centro. */

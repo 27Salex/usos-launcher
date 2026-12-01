@@ -1,5 +1,6 @@
 package com.usos.launcher.ui.search
 
+import com.usos.launcher.data.apps.PinnedShortcuts
 import com.usos.launcher.domain.AppEntry
 import com.usos.launcher.domain.Section
 import java.text.Normalizer
@@ -27,8 +28,12 @@ object SearchFilter {
         return q.length >= 2 && ("ajustes".startsWith(q) || "usos".startsWith(q))
     }
 
-    /** Web apps instaladas desde un navegador (Chrome, Edge, Samsung Internet...): paquetes WebAPK. */
-    fun isWebApp(app: AppEntry): Boolean = app.packageName.contains("webapk")
+    /**
+     * Web apps instaladas desde un navegador (Chrome, Edge, Samsung Internet...): paquetes WebAPK o accesos directos
+     * fijados en Usos (lo que el navegador crea cuando no puede instalar un WebAPK).
+     */
+    fun isWebApp(app: AppEntry): Boolean =
+        app.packageName.contains("webapk") || PinnedShortcuts.isPinned(app.packageName)
 
     /**
      * Grupos con coincidencias, en orden; dentro de cada grupo, por relevancia y luego alfabético. Sin texto,

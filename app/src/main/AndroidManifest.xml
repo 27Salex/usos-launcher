@@ -62,6 +62,17 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
             android:screenOrientation="sensorLandscape" />
+        <!-- «Añadir a pantalla de inicio» de navegadores y apps: acepta el acceso directo fijado. -->
+        <activity
+            android:name=".ui.home.PinShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+            </intent-filter>
+        </activity>
         <activity-alias
             android:name=".SettingsAlias"
             android:exported="true"

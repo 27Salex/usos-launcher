@@ -17,8 +17,8 @@ android {
         applicationId = "com.usos.launcher"
         minSdk = 33
         targetSdk = 36
-        versionCode = 19
-        versionName = "1.1.4"
+        versionCode = 20
+        versionName = "1.1.5"
     }
 
     // Clave de release fuera del repo: ~/.android/usos/keystore.properties

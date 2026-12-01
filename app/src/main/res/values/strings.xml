@@ -44,6 +44,7 @@
     <string name="notice_mosaic_full">MOSAICO LLENO</string>
     <string name="notice_profile_paused">PERFIL EN PAUSA</string>
     <string name="notice_opening">ABRIENDO %1$s…</string>
+    <string name="notice_shortcut_added">AÑADIDA %1$s</string>
     <string name="info_agenda_now">AGENDA · AHORA</string>
     <string name="info_agenda_today">AGENDA · %1$s</string>
     <string name="info_agenda_tomorrow">AGENDA · MAÑ %1$s</string>

@@ -54,6 +54,8 @@ import com.usos.launcher.ui.theme.AppIconImage
 import com.usos.launcher.ui.theme.LocalIconPrefs
 import com.usos.launcher.data.sections.IconMode
 import com.usos.launcher.data.usage.UsageSummary
+import com.usos.launcher.UsosApp
+import com.usos.launcher.data.apps.PinnedShortcuts
 import com.usos.launcher.domain.AppEntry
 import com.usos.launcher.domain.Section
 import com.usos.launcher.ui.theme.LocalAccent
@@ -304,15 +306,29 @@ private fun CodeField(ui: DetailUi, onCode: (String) -> Unit) {
     }
 }
 
+/** Información del sistema; para un acceso directo fijado, la de la app que lo creó (el navegador). */
 private fun openInfo(context: Context, app: AppEntry) {
     runCatching {
         val user = context.getSystemService(UserManager::class.java).getUserForSerialNumber(app.userSerial)
+        val sourcePackage = PinnedShortcuts.decode(app.packageName)?.first
+        if (sourcePackage != null) {
+            context.startActivity(
+                Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$sourcePackage"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return
+        }
         context.getSystemService(LauncherApps::class.java)
             .startAppDetailsActivity(ComponentName(app.packageName, app.activityName), user, null, null)
     }
 }
 
+/** Desinstala la app; un acceso directo fijado (web app sin WebAPK) solo se quita del launcher. */
 private fun uninstall(context: Context, app: AppEntry) {
+    if (PinnedShortcuts.isPinned(app.packageName)) {
+        (context.applicationContext as UsosApp).container.appRepository.unpinShortcut(app)
+        return
+    }
     runCatching {
         context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.packageName)))
     }

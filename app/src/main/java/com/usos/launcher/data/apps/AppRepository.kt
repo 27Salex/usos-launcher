@@ -5,11 +5,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import androidx.core.content.ContextCompat
+import com.usos.launcher.data.tiles.ChatShortcuts
 import com.usos.launcher.domain.AppEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -36,6 +38,9 @@ class AppRepository(context: Context) {
             ) { trySend(Unit) }
             override fun onPackagesUnavailable(
                 packageNames: Array<out String>, user: UserHandle, replacing: Boolean,
+            ) { trySend(Unit) }
+            override fun onShortcutsChanged(
+                packageName: String, shortcuts: MutableList<android.content.pm.ShortcutInfo>, user: UserHandle,
             ) { trySend(Unit) }
         }
         launcherApps.registerCallback(callback)
@@ -88,7 +93,50 @@ class AppRepository(context: Context) {
                 )
             }
         }
+        result += loadPinnedShortcuts(main)
         return result.distinctBy { it.key }
+    }
+
+    /**
+     * Accesos directos fijados en Usos (web apps que no son WebAPK, «Añadir a pantalla de inicio»), como apps
+     * virtuales (`PinnedShortcuts`). Solo los ve el launcher predeterminado; los fijados en otro launcher no se
+     * pueden leer. Se excluyen los chats que fijan las piezas de contactos (ya tienen su pieza).
+     */
+    private fun loadPinnedShortcuts(main: UserHandle): List<AppEntry> {
+        if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) return emptyList()
+        val query = LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+        val result = ArrayList<AppEntry>()
+        for (profile in launcherApps.profiles) {
+            val quiet = userManager.isQuietModeEnabled(profile)
+            val shortcuts = runCatching { launcherApps.getShortcuts(query, profile) }.getOrNull().orEmpty()
+            for (shortcut in shortcuts) {
+                if (!shortcut.isEnabled || shortcut.`package` in ChatShortcuts.packages) continue
+                val label = (shortcut.shortLabel ?: shortcut.longLabel)?.toString()?.takeIf { it.isNotBlank() } ?: continue
+                result += AppEntry(
+                    packageName = PinnedShortcuts.virtualPackage(shortcut.`package`, shortcut.id),
+                    activityName = shortcut.id,
+                    userSerial = userManager.getSerialNumberForUser(profile),
+                    label = label,
+                    category = ApplicationInfo.CATEGORY_UNDEFINED,
+                    versionName = null,
+                    isMainProfile = profile == main,
+                    isQuiet = quiet,
+                )
+            }
+        }
+        return result
+    }
+
+    /** Quita un acceso directo fijado (el resto de los del mismo paquete siguen fijados). */
+    fun unpinShortcut(app: AppEntry): Boolean {
+        val (sourcePackage, shortcutId) = PinnedShortcuts.decode(app.packageName) ?: return false
+        val user = userManager.getUserForSerialNumber(app.userSerial) ?: return false
+        return runCatching {
+            val query = LauncherApps.ShortcutQuery().setPackage(sourcePackage)
+                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+            val remaining = launcherApps.getShortcuts(query, user).orEmpty().map { it.id }.filter { it != shortcutId }
+            launcherApps.pinShortcuts(sourcePackage, remaining, user)
+        }.isSuccess
     }
 
     /**
@@ -105,6 +153,9 @@ class AppRepository(context: Context) {
     fun launch(app: AppEntry): Boolean {
         if (app.isQuiet) return false
         val user = userManager.getUserForSerialNumber(app.userSerial) ?: return false
+        PinnedShortcuts.decode(app.packageName)?.let { (sourcePackage, shortcutId) ->
+            return runCatching { launcherApps.startShortcut(sourcePackage, shortcutId, null, null, user) }.isSuccess
+        }
         return runCatching {
             launcherApps.startMainActivity(ComponentName(app.packageName, app.activityName), user, null, null)
         }.isSuccess

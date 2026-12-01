@@ -44,6 +44,7 @@
     <string name="notice_mosaic_full">TILE GRID FULL</string>
     <string name="notice_profile_paused">PROFILE PAUSED</string>
     <string name="notice_opening">OPENING %1$s…</string>
+    <string name="notice_shortcut_added">ADDED %1$s</string>
     <string name="info_agenda_now">AGENDA · NOW</string>
     <string name="info_agenda_today">AGENDA · %1$s</string>
     <string name="info_agenda_tomorrow">AGENDA · TOM %1$s</string>
