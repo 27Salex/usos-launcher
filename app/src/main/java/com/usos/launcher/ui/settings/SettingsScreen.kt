@@ -731,7 +731,7 @@ private fun Group(text: String) {
 }
 
 @Composable
-private fun SubHeading(text: String, top: androidx.compose.ui.unit.Dp = 0.dp) {
+internal fun SubHeading(text: String, top: androidx.compose.ui.unit.Dp = 0.dp) {
     UsosText(text, UsosType.Label, UsosColors.TextSecondary, Modifier.padding(top = top, bottom = 4.dp))
 }
 
@@ -946,7 +946,8 @@ private fun DriveSettings() {
     UsosPill(stringResource(R.string.drive_open), filled = true, onClick = { com.usos.launcher.ui.home.DriveActivity.open(context) }, modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.height(4.dp))
     UsosText(stringResource(R.string.drive_hint), UsosType.Label, UsosColors.TextSecondary, maxLines = 6)
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(8.dp))
+    DriveBluetoothSettings()
 }
 
 /** Copia de seguridad: exportar/importar la configuración a un archivo (la copia de Google va aparte, automática). */

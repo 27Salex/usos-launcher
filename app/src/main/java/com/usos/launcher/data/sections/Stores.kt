@@ -180,6 +180,11 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
     val driveApps: Flow<String?> = dataStore.data.map { it[driveAppsKey] }.distinctUntilChanged()
     suspend fun setDriveApps(encoded: String) { dataStore.edit { it[driveAppsKey] = encoded } }
 
+    /** Direcciones Bluetooth que abren solo el modo conducción al conectarse (vacío = nunca). */
+    private val driveBluetoothKey = androidx.datastore.preferences.core.stringSetPreferencesKey("drive_bt_devices")
+    val driveBluetooth: Flow<Set<String>> = dataStore.data.map { it[driveBluetoothKey].orEmpty() }.distinctUntilChanged()
+    suspend fun setDriveBluetooth(addresses: Set<String>) { dataStore.edit { it[driveBluetoothKey] = addresses } }
+
     private val clockTypeKey = stringPreferencesKey("clock_type")
     private val clockSecondsKey = booleanPreferencesKey("clock_seconds")
     private val clockAnimatedKey = booleanPreferencesKey("clock_animated")

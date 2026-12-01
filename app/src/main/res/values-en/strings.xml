@@ -402,6 +402,12 @@
     <string name="drive_exit">EXIT</string>
     <string name="drive_nothing_playing">NOTHING PLAYING</string>
     <string name="drive_choose">CHOOSE APP</string>
+    <string name="drive_bt_title">OPEN WHEN THE CAR CONNECTS</string>
+    <string name="drive_bt_hint">Pick your car\'s Bluetooth (any will do, even without Android Auto). You can do it once while connected: it shows first and marked. When it connects, driving mode opens; when it disconnects, it closes. If you leave with EXIT, it won\'t open again until the next connection.</string>
+    <string name="drive_bt_permission">ALLOW BLUETOOTH</string>
+    <string name="drive_bt_none">No paired devices (or Bluetooth is off).</string>
+    <string name="drive_bt_connected">CONNECTED</string>
+    <string name="drive_bt_active">It will open by itself with %1$d device(s).</string>
     <string name="night_alarm">ALARM %1$s</string>
     <string name="backup_title">BACKUP</string>
     <string name="backup_hint">Your setup is saved automatically to Google backup and comes back when you reinstall. You can also save it to a file: grid, settings, dock, feeds and Usos widgets. Widgets from other apps must be added again.</string>

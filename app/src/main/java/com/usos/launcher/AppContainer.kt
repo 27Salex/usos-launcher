@@ -37,8 +37,13 @@ class AppContainer(context: Context) {
     val appConfigStore = AppConfigStore(dataStore)
     val settingsStore = SettingsStore(dataStore)
     val displayStore = com.usos.launcher.data.sections.DisplayStore(dataStore)
-    /** Modo conducción abierto: el inicio vuelve a él (solo en memoria; se apaga con SALIR o al cerrarlo). */
-    @Volatile var driveActive: Boolean = false
+    /** Modo conducción abierto: el inicio vuelve a él (solo en memoria; se apaga con SALIR, al cerrarlo o al
+     *  desconectarse el coche; DriveActivity se cierra si pasa a false). */
+    val driveActive = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Cuándo abrir solo el modo al conectarse el coche (`DriveAutoStart`, en memoria). */
+    val driveAutoStart = com.usos.launcher.data.drive.DriveAutoStart()
+    /** Bluetooth de coche elegidos conectados ahora (los anota `DriveBluetoothReceiver`). */
+    val connectedCars: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     val iconRepository by lazy { com.usos.launcher.data.icons.IconRepository(appContext) }
     val usageRepository = UsageRepository(context)

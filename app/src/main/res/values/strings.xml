@@ -405,6 +405,12 @@
     <string name="drive_exit">SALIR</string>
     <string name="drive_nothing_playing">NADA SONANDO</string>
     <string name="drive_choose">ELEGIR APP</string>
+    <string name="drive_bt_title">ABRIR AL CONECTAR AL COCHE</string>
+    <string name="drive_bt_hint">Elige el Bluetooth del coche (vale cualquiera, aunque no tenga Android Auto). Puedes hacerlo una vez estando conectado: sale el primero y marcado. Al conectarse se abre el modo conducción y al desconectarse se cierra. Si sales con SALIR, no se vuelve a abrir hasta la próxima conexión.</string>
+    <string name="drive_bt_permission">PERMITIR BLUETOOTH</string>
+    <string name="drive_bt_none">No hay dispositivos emparejados (o el Bluetooth está apagado).</string>
+    <string name="drive_bt_connected">CONECTADO</string>
+    <string name="drive_bt_active">Se abrirá solo con %1$d dispositivo(s).</string>
     <string name="night_alarm">ALARMA %1$s</string>
     <string name="backup_title">COPIA DE SEGURIDAD</string>
     <string name="backup_hint">Tu configuración se guarda sola en la copia de Google y vuelve al reinstalar. Además puedes guardarla en un archivo: mosaico, ajustes, dock, feeds y widgets de Usos. Los widgets de otras apps hay que volver a añadirlos.</string>

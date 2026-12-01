@@ -143,7 +143,7 @@ class HomeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Modo conducción activo: el inicio (botón de inicio o salir de otra app) vuelve al panel del coche.
-        if (container.driveActive) DriveActivity.open(this)
+        if (container.driveActive.value) DriveActivity.open(this)
     }
 
     override fun onNewIntent(intent: Intent) {

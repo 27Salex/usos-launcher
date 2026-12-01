@@ -47,6 +47,7 @@ internal val SettingsIndex: List<Pair<String, Int>> = listOf(
     "CLOCK" to R.string.night_dim,
     "CLOCK" to R.string.drive_title,
     "CLOCK" to R.string.drive_open,
+    "CLOCK" to R.string.drive_bt_title,
     "WEATHER" to R.string.settings_weather_show,
     "WEATHER" to R.string.settings_weather_hint,
     "WEATHER" to R.string.settings_weather_location,

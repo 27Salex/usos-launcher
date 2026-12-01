@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.usos.launcher.R
 import com.usos.launcher.UsosApp
 import com.usos.launcher.data.drive.DriveLogic
@@ -88,7 +89,11 @@ class DriveActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        container.driveActive = true
+        container.driveActive.value = true
+        // Se cierra solo si el modo se apaga desde fuera (el coche se ha desconectado).
+        lifecycleScope.launch {
+            container.driveActive.collect { active -> if (!active && !isFinishing) finish() }
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val settings = container.settingsStore
         setContent {
@@ -106,13 +111,16 @@ class DriveActivity : ComponentActivity() {
     }
 
     private fun exit() {
-        container.driveActive = false
         finish()
     }
 
     override fun onDestroy() {
-        // Cerrado desde Recientes (o SALIR): deja de volver aquí con el botón de inicio. Un giro no cuenta.
-        if (isFinishing && !isChangingConfigurations) container.driveActive = false
+        // SALIR, cerrado desde Recientes o coche desconectado: deja de volver aquí con el botón de inicio y, si el
+        // coche sigue conectado, no se vuelve a abrir solo hasta la próxima conexión. Un giro no cuenta.
+        if (isFinishing && !isChangingConfigurations) {
+            container.driveAutoStart.onUserExit(carConnected = container.connectedCars.isNotEmpty())
+            container.driveActive.value = false
+        }
         super.onDestroy()
     }
 
