@@ -396,6 +396,12 @@
     <string name="night_dim">DIM SCREEN</string>
     <string name="night_clock_flip">FLIP</string>
     <string name="night_exit">EXIT</string>
+    <string name="drive_title">DRIVING MODE</string>
+    <string name="drive_open">OPEN DRIVING MODE</string>
+    <string name="drive_hint">A screen for the car: time, what\'s playing with big controls and four big apps (navigation, music, phone and messages). Long-press an app to change it. While it\'s open, the home button comes back here; leave with EXIT. You can put it in split screen next to your navigation app.</string>
+    <string name="drive_exit">EXIT</string>
+    <string name="drive_nothing_playing">NOTHING PLAYING</string>
+    <string name="drive_choose">CHOOSE APP</string>
     <string name="night_alarm">ALARM %1$s</string>
     <string name="backup_title">BACKUP</string>
     <string name="backup_hint">Your setup is saved automatically to Google backup and comes back when you reinstall. You can also save it to a file: grid, settings, dock, feeds and Usos widgets. Widgets from other apps must be added again.</string>

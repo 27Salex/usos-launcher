@@ -37,6 +37,9 @@ class AppContainer(context: Context) {
     val appConfigStore = AppConfigStore(dataStore)
     val settingsStore = SettingsStore(dataStore)
     val displayStore = com.usos.launcher.data.sections.DisplayStore(dataStore)
+    /** Modo conducción abierto: el inicio vuelve a él (solo en memoria; se apaga con SALIR o al cerrarlo). */
+    @Volatile var driveActive: Boolean = false
+
     val iconRepository by lazy { com.usos.launcher.data.icons.IconRepository(appContext) }
     val usageRepository = UsageRepository(context)
     val suggestClient: SuggestClient by lazy { OkHttpSuggestClient() }

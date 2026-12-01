@@ -175,6 +175,11 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
     suspend fun setNightSeconds(on: Boolean) { dataStore.edit { it[nsSecondsKey] = on } }
     suspend fun setNightDim(on: Boolean) { dataStore.edit { it[nsDimKey] = on } }
 
+    /** Botones del modo conducción (`DriveLogic.encode`); null = nunca cambiados (se usan los de por defecto). */
+    private val driveAppsKey = stringPreferencesKey("drive_apps")
+    val driveApps: Flow<String?> = dataStore.data.map { it[driveAppsKey] }.distinctUntilChanged()
+    suspend fun setDriveApps(encoded: String) { dataStore.edit { it[driveAppsKey] = encoded } }
+
     private val clockTypeKey = stringPreferencesKey("clock_type")
     private val clockSecondsKey = booleanPreferencesKey("clock_seconds")
     private val clockAnimatedKey = booleanPreferencesKey("clock_animated")

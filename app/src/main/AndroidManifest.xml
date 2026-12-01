@@ -62,6 +62,15 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
             android:screenOrientation="sensorLandscape" />
+        <!-- Modo conducción: tarea propia (pantalla dividida con el navegador), gira con el móvil. -->
+        <activity
+            android:name=".ui.home.DriveActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.usos.launcher.drive"
+            android:label="@string/drive_title"
+            android:screenOrientation="fullSensor"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <!-- «Añadir a pantalla de inicio» de navegadores y apps: acepta el acceso directo fijado. -->
         <activity
             android:name=".ui.home.PinShortcutActivity"

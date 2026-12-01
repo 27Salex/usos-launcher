@@ -378,6 +378,7 @@ private fun HomeSettings(ui: SettingsUi, actions: SettingsActions) {
 private fun ClockSettings(ui: SettingsUi, actions: SettingsActions) {
     var pickingApp by rememberSaveable { mutableStateOf(false) }
     NightstandSettings()
+    DriveSettings()
     SubHeading(stringResource(R.string.settings_clock_type))
     Choice(ClockType.entries.map { stringResource(it.labelRes) }, ClockType.entries.indexOf(ui.clock.type), 2) {
         actions.onClockType(ClockType.entries[it])
@@ -934,6 +935,17 @@ private fun NightstandSettings() {
     UsosRow(stringResource(R.string.night_calendar)) { UsosSwitch(p.calendar, onChange = { v -> scope.launch { store.setNightCalendar(v) } }) }
     UsosRow(stringResource(R.string.settings_clock_seconds)) { UsosSwitch(p.seconds, onChange = { v -> scope.launch { store.setNightSeconds(v) } }) }
     UsosRow(stringResource(R.string.night_dim)) { UsosSwitch(p.dim, onChange = { v -> scope.launch { store.setNightDim(v) } }) }
+    Spacer(Modifier.height(16.dp))
+}
+
+/** Modo conducción: solo el botón para abrirlo y la explicación (los botones se cambian en la propia pantalla). */
+@Composable
+private fun DriveSettings() {
+    val context = LocalContext.current
+    SubHeading(stringResource(R.string.drive_title))
+    UsosPill(stringResource(R.string.drive_open), filled = true, onClick = { com.usos.launcher.ui.home.DriveActivity.open(context) }, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(4.dp))
+    UsosText(stringResource(R.string.drive_hint), UsosType.Label, UsosColors.TextSecondary, maxLines = 6)
     Spacer(Modifier.height(16.dp))
 }
 

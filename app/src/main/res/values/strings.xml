@@ -399,6 +399,12 @@
     <string name="night_dim">ATENUAR PANTALLA</string>
     <string name="night_clock_flip">FLIP</string>
     <string name="night_exit">SALIR</string>
+    <string name="drive_title">MODO CONDUCCIÓN</string>
+    <string name="drive_open">ABRIR MODO CONDUCCIÓN</string>
+    <string name="drive_hint">Pantalla para el coche: hora, lo que suena con controles grandes y cuatro apps grandes (navegación, música, teléfono y mensajes). Mantén pulsada una app para cambiarla. Mientras está abierto, el botón de inicio vuelve aquí; se sale con SALIR. Se puede poner en pantalla dividida junto al navegador.</string>
+    <string name="drive_exit">SALIR</string>
+    <string name="drive_nothing_playing">NADA SONANDO</string>
+    <string name="drive_choose">ELEGIR APP</string>
     <string name="night_alarm">ALARMA %1$s</string>
     <string name="backup_title">COPIA DE SEGURIDAD</string>
     <string name="backup_hint">Tu configuración se guarda sola en la copia de Google y vuelve al reinstalar. Además puedes guardarla en un archivo: mosaico, ajustes, dock, feeds y widgets de Usos. Los widgets de otras apps hay que volver a añadirlos.</string>

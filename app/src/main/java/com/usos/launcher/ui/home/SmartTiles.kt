@@ -334,7 +334,7 @@ fun ContactsTile(
 // ---------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun SmartBars(playing: Boolean, color: Color, modifier: Modifier) {
+internal fun SmartBars(playing: Boolean, color: Color, modifier: Modifier) {
     val animate = playing && LocalAnimationsEnabled.current
     val timeMs = remember { mutableLongStateOf(0L) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -363,11 +363,12 @@ private fun SmartBars(playing: Boolean, color: Color, modifier: Modifier) {
     }
 }
 
-private enum class Transport { PREV, PLAY, PAUSE, NEXT }
+internal enum class Transport { PREV, PLAY, PAUSE, NEXT }
 
+/** Botón de transporte; [diameter] null = tamaño de la pieza (44 dp grande, 36 dp pequeño). */
 @Composable
-private fun TransportButton(kind: Transport, big: Boolean, description: String, onClick: () -> Unit) {
-    val d = if (big) 44.dp else 36.dp
+internal fun TransportButton(kind: Transport, big: Boolean, description: String, diameter: Dp? = null, onClick: () -> Unit) {
+    val d = diameter ?: if (big) 44.dp else 36.dp
     val filled = kind == Transport.PLAY || kind == Transport.PAUSE
     val bg = if (filled) LocalAccent.current else Color.Transparent
     val fg = if (filled) LocalOnAccent.current else UsosColors.Text
@@ -470,7 +471,7 @@ fun MusicTile(
                             TransportButton(Transport.PREV, false, dPrev) { session.controller.transportControls.skipToPrevious() }
                             Spacer(Modifier.size(14.dp))
                         }
-                        TransportButton(playKind, true, dPlay, onPlay)
+                        TransportButton(playKind, true, dPlay, onClick = onPlay)
                         if (wide && session != null) {
                             Spacer(Modifier.size(14.dp))
                             TransportButton(Transport.NEXT, false, dNext) { session.controller.transportControls.skipToNext() }
@@ -484,7 +485,7 @@ fun MusicTile(
                             if (subtitle.isNotBlank()) UsosText(subtitle, UsosType.SmallName, UsosColors.TextSecondary, maxLines = 1)
                         }
                         Spacer(Modifier.size(8.dp))
-                        TransportButton(playKind, false, dPlay, onPlay)
+                        TransportButton(playKind, false, dPlay, onClick = onPlay)
                     }
                 }
             }
