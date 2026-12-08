@@ -35,6 +35,7 @@ class LeisureMachine(private val clock: Clock, initial: LeisureState = LeisureSt
     }
 
     private fun status(now: Long): LeisureStatus {
+        if (state.controlOff) return LeisureStatus.Unrestricted
         thaw?.let {
             val leftMs = (it.startedAt + it.waitMs - now).coerceAtLeast(0)
             return LeisureStatus.Thawing(
@@ -72,6 +73,19 @@ class LeisureMachine(private val clock: Clock, initial: LeisureState = LeisureSt
         tick()
         if (state.sessionStartedAt != null) closeSession(clock.millis())
         return tick()
+    }
+
+    /**
+     * Enciende o apaga la restricción del ocio. Al apagarla se cancela la espera y se cierra la sesión abierta (sus
+     * minutos cuentan como siempre); mientras está apagada no se gasta presupuesto.
+     */
+    fun setControl(on: Boolean) {
+        tick()
+        if (!on) {
+            thaw = null
+            if (state.sessionStartedAt != null) closeSession(clock.millis())
+        }
+        state = state.copy(controlOff = !on)
     }
 
     fun setBudget(min: Int) {

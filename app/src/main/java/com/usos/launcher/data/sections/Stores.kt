@@ -356,8 +356,54 @@ class DisplayStore(private val dataStore: DataStore<Preferences>) {
             tabs = p[homeTabsKey] ?: false,
             musicPlayer = p[musicPlayerKey] ?: false,
             drawerTabs = p[drawerTabsKey] ?: false,
+            workHideAll = p[workHideAllKey] ?: false,
+            workPaused = p[workPausedKey] ?: false,
         )
     }.distinctUntilChanged()
+
+    private val workHideAllKey = booleanPreferencesKey("work_hide_all")
+    private val workPausedKey = booleanPreferencesKey("work_paused")
+    suspend fun setWorkHideAll(on: Boolean) { dataStore.edit { it[workHideAllKey] = on } }
+    suspend fun setWorkPaused(on: Boolean) { dataStore.edit { it[workPausedKey] = on } }
+
+    private val showClockKey = booleanPreferencesKey("home_show_clock")
+    private val showDateKey = booleanPreferencesKey("home_show_date")
+    private val showWeekKey = booleanPreferencesKey("home_show_week")
+    private val clockAlignKey = stringPreferencesKey("home_clock_align")
+    private val textClockKey = stringPreferencesKey("home_text_clock")
+    private val tileLabelKey = stringPreferencesKey("tile_label")
+    private val lowercaseKey = booleanPreferencesKey("tile_lowercase")
+    private val minimalHeadersKey = booleanPreferencesKey("section_header_min")
+    private val accentOpenKey = booleanPreferencesKey("section_open_accent")
+
+    val homeLook: Flow<HomeLook> = dataStore.data.map { p ->
+        HomeLook(
+            showClock = p[showClockKey] ?: true,
+            showDate = p[showDateKey] ?: true,
+            showWeek = p[showWeekKey] ?: true,
+            clockAlign = BlockAlign.fromName(p[clockAlignKey]),
+            textClock = TextClockLayout.fromName(p[textClockKey]),
+            tileLabel = TileLabel.fromName(p[tileLabelKey]),
+            lowercase = p[lowercaseKey] ?: false,
+            minimalHeaders = p[minimalHeadersKey] ?: false,
+            accentOpen = p[accentOpenKey] ?: false,
+        )
+    }.distinctUntilChanged()
+
+    suspend fun updateHomeLook(change: (HomeLook) -> HomeLook) {
+        dataStore.edit { p ->
+            val cur = HomeLook(
+                p[showClockKey] ?: true, p[showDateKey] ?: true, p[showWeekKey] ?: true,
+                BlockAlign.fromName(p[clockAlignKey]), TextClockLayout.fromName(p[textClockKey]),
+                TileLabel.fromName(p[tileLabelKey]), p[lowercaseKey] ?: false, p[minimalHeadersKey] ?: false,
+                p[accentOpenKey] ?: false,
+            )
+            val n = change(cur)
+            p[showClockKey] = n.showClock; p[showDateKey] = n.showDate; p[showWeekKey] = n.showWeek
+            p[clockAlignKey] = n.clockAlign.name; p[textClockKey] = n.textClock.name; p[tileLabelKey] = n.tileLabel.name
+            p[lowercaseKey] = n.lowercase; p[minimalHeadersKey] = n.minimalHeaders; p[accentOpenKey] = n.accentOpen
+        }
+    }
 
     private val homeTabsKey = booleanPreferencesKey("home_tabs")
     private val musicPlayerKey = booleanPreferencesKey("music_player_tiles")

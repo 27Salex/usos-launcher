@@ -283,7 +283,11 @@ private fun summary(c: Cat, ui: SettingsUi): String = when (c) {
         R.string.settings_sum_search, ui.searchEngine.label,
         ui.assistant.resolved?.assistant?.label ?: stringResource(R.string.settings_sum_ai_none),
     )
-    Cat.LEISURE -> stringResource(R.string.settings_sum_leisure, ui.budget, ui.wait)
+    Cat.LEISURE -> {
+        val ctx = LocalContext.current
+        val controlled by (ctx.applicationContext as com.usos.launcher.UsosApp).container.leisureRepository.controlled.collectAsStateWithLifecycle()
+        if (controlled) stringResource(R.string.settings_sum_leisure, ui.budget, ui.wait) else stringResource(R.string.settings_sum_leisure_off)
+    }
     Cat.WIDGETS -> stringResource(R.string.settings_sum_widgets, onOff(ui.grayscale))
     Cat.NEWS -> stringResource(R.string.settings_sum_news, ui.feedsPerHour, ui.feedsKeep)
     Cat.LOOK -> stringResource(R.string.settings_sum_look, stringResource(ui.icons.mode.labelRes))
@@ -306,6 +310,7 @@ private fun HomeSettings(ui: SettingsUi, actions: SettingsActions) {
     UsosRow(stringResource(R.string.settings_home_tabs)) { UsosSwitch(ui.mosaic.tabs, actions.onHomeTabs) }
     UsosRow(stringResource(R.string.settings_music_player)) { UsosSwitch(ui.mosaic.musicPlayer, actions.onMusicPlayer) }
     UsosRow(stringResource(R.string.settings_drawer_tabs)) { UsosSwitch(ui.mosaic.drawerTabs, actions.onDrawerTabs) }
+    if (ui.mosaic.drawerTabs) UsosText(stringResource(R.string.settings_drawer_tabs_hint), UsosType.Label, UsosColors.TextSecondary, maxLines = 2)
     Spacer(Modifier.height(4.dp))
     ui.mosaic.sectionOrder.forEachIndexed { i, s ->
         val hidden = s in ui.mosaic.hiddenSections
@@ -332,6 +337,8 @@ private fun HomeSettings(ui: SettingsUi, actions: SettingsActions) {
         }
     }
     NotifSettings()
+    HomeLookSettings()
+    WorkPauseSettings(ui.mosaic)
     SubHeading(stringResource(R.string.settings_home_info), top = 4.dp)
     InfoKind.entries.forEach { k ->
         val spec = ui.infoSpecs.values.firstOrNull { it.kind == k } ?: return@forEach
@@ -502,6 +509,37 @@ private fun SearchSettings(ui: SettingsUi, actions: SettingsActions) {
 
 @Composable
 private fun LeisureSettings(ui: SettingsUi, actions: SettingsActions) {
+    val context = LocalContext.current
+    val repo = (context.applicationContext as com.usos.launcher.UsosApp).container.leisureRepository
+    val controlled by repo.controlled.collectAsStateWithLifecycle()
+    // Encenderla nunca pide nada; apagarla exige el bloqueo del dispositivo (huella, cara o PIN).
+    var authError by remember { mutableStateOf<Int?>(null) }
+    val authTitle = stringResource(R.string.leisure_control_auth_title)
+    val authSubtitle = stringResource(R.string.leisure_control_auth_subtitle)
+    UsosRow(stringResource(R.string.settings_leisure_control)) {
+        UsosSwitch(controlled, { on ->
+            authError = null
+            if (on) repo.setControl(true)
+            else com.usos.launcher.ui.theme.DeviceAuth.confirm(
+                context, authTitle, authSubtitle,
+                onSuccess = { repo.setControl(false) },
+                onError = { f ->
+                    authError = when (f) {
+                        com.usos.launcher.ui.theme.DeviceAuth.Failure.NO_LOCK -> R.string.leisure_control_auth_no_lock
+                        com.usos.launcher.ui.theme.DeviceAuth.Failure.CANCELLED -> null
+                        com.usos.launcher.ui.theme.DeviceAuth.Failure.FAILED -> R.string.leisure_control_auth_failed
+                    }
+                },
+            )
+        })
+    }
+    authError?.let { UsosText(stringResource(it), UsosType.Label, com.usos.launcher.ui.theme.LocalAccent.current, maxLines = 3) }
+    UsosText(
+        stringResource(if (controlled) R.string.settings_leisure_control_on else R.string.settings_leisure_control_off),
+        UsosType.Label, UsosColors.TextSecondary, maxLines = 4,
+    )
+    if (!controlled) return
+    Spacer(Modifier.height(12.dp))
     UsosRow(stringResource(R.string.settings_leisure_budget)) {
         Stepper(stringResource(R.string.home_minutes, ui.budget),
             onMinus = { actions.onBudget(ui.budget - LeisureLimits.BUDGET_STEP_MIN) },
@@ -737,7 +775,7 @@ internal fun SubHeading(text: String, top: androidx.compose.ui.unit.Dp = 0.dp) {
 
 /** Opciones excluyentes en pildoras, en filas de [columns]. */
 @Composable
-private fun Choice(options: List<String>, selected: Int, columns: Int, onSelect: (Int) -> Unit) {
+internal fun Choice(options: List<String>, selected: Int, columns: Int, onSelect: (Int) -> Unit) {
     options.chunked(columns).forEachIndexed { r, row ->
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEachIndexed { c, label ->

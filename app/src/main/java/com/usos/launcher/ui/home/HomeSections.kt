@@ -141,6 +141,7 @@ internal fun SectionBlock(
     blockerActive: Boolean,
     tabbed: Boolean = false,
     workPaused: Boolean,
+    workPausedManual: Boolean = false,
     onResumeWork: () -> Unit,
     editing: Boolean,
     edit: EditState,
@@ -156,9 +157,16 @@ internal fun SectionBlock(
 ) {
     val animations = LocalAnimationsEnabled.current
     val accent = LocalAccent.current
-    val isLeisure = s.section == Section.LEISURE
+    // Con la restricción del ocio apagada, Ocio se comporta como una sección más.
+    val isLeisure = s.section == Section.LEISURE && leisure !is LeisureStatus.Unrestricted
     val frozen = (isLeisure && leisure?.isOpen != true) || workPaused
-    val nameColor = if (edit.hoverSection == s.section) accent else if (frozen) UsosColors.LeisureFrozen else UsosColors.Text
+    val look = com.usos.launcher.ui.theme.LocalHomeLook.current
+    val nameColor = when {
+        edit.hoverSection == s.section -> accent
+        frozen -> UsosColors.LeisureFrozen
+        look.accentOpen && isOpen -> accent
+        else -> UsosColors.Text
+    }
     val data: String = when {
         workPaused -> stringResource(R.string.home_work_paused)
         !isLeisure -> if (isOpen) "—" else s.count.toString()
@@ -167,7 +175,7 @@ internal fun SectionBlock(
         else -> stringResource(R.string.home_frozen)
     }
     if (!tabbed) Row(
-        Modifier.fillMaxWidth().height(SectionRowHeight)
+        Modifier.fillMaxWidth().height(if (look.minimalHeaders) SectionRowHeightMin else SectionRowHeight)
             .onGloballyPositioned { edit.headers[s.section] = it }
             .tap { onToggle(s.section) },
         verticalAlignment = Alignment.CenterVertically,
@@ -175,13 +183,14 @@ internal fun SectionBlock(
     ) {
         val pending = if (frozen) 0 else com.usos.launcher.ui.theme.LocalNotifBadges.current.total(s.placements.map { it.key }.filter { it in s.tiles })
         Row(verticalAlignment = Alignment.CenterVertically) {
-            UsosText(stringResource(s.section.titleRes), UsosType.SectionName, nameColor)
+            UsosText(stringResource(s.section.titleRes), if (look.minimalHeaders) SectionNameMin else UsosType.SectionName, nameColor)
             if (pending > 0) {
                 Spacer(Modifier.width(8.dp))
                 com.usos.launcher.ui.theme.CountBubble(pending, accent, accent.onColor(), Modifier.offset(y = (-6).dp))
             }
         }
-        UsosText(data, UsosType.SectionData, if (isLeisure) accent else UsosColors.TextSecondary)
+        // Cabecera mínima: sin contador (solo el estado de Ocio y la pausa de Trabajo).
+        if (!look.minimalHeaders || isLeisure || workPaused) UsosText(data, UsosType.SectionData, if (isLeisure) accent else UsosColors.TextSecondary)
     }
     AnimatedVisibility(
         visible = isOpen,
@@ -220,8 +229,8 @@ internal fun SectionBlock(
                 }
             }
             if (workPaused) {
-                WorkPausedPanel(onResumeWork)
-            } else if (isLeisure && leisure !is LeisureStatus.Open) {
+                WorkPausedPanel(workPausedManual, onResumeWork)
+            } else if (isLeisure && leisure?.isOpen != true) {
                 LeisurePanel(leisure, onThaw, onCancelThaw)
             } else {
                 Mosaic(
@@ -230,8 +239,9 @@ internal fun SectionBlock(
                     onOpenInfo = onOpenInfo,
                     onOpenApp = onOpenApp,
                     onEnterEdit = onEnterEdit,
-                    trailing = (leisure as? LeisureStatus.Open)?.let { open ->
-                        { cellModifier -> FreezeTile(open.minutesLeft, cellModifier, onFreeze, onEnterEdit) }
+                    trailing = when (leisure) {
+                        is LeisureStatus.Open -> { cellModifier -> FreezeTile(leisure.minutesLeft, cellModifier, onFreeze, onEnterEdit) }
+                        else -> null
                     },
                 )
                 if (editing) RowsControl(s.rows) { editActions.onRows(s.section, it) }
@@ -242,11 +252,11 @@ internal fun SectionBlock(
 
 /** Trabajo con el perfil en pausa: al desplegar la sección se ofrece activarlo (el sistema puede pedir el bloqueo). */
 @Composable
-internal fun WorkPausedPanel(onResume: () -> Unit) {
+internal fun WorkPausedPanel(manual: Boolean, onResume: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        UsosText(stringResource(R.string.home_work_paused_text), UsosType.Label, UsosColors.TextSecondary)
+        UsosText(stringResource(if (manual) R.string.home_work_paused_manual_text else R.string.home_work_paused_text), UsosType.Label, UsosColors.TextSecondary)
         Spacer(Modifier.height(12.dp))
-        com.usos.launcher.ui.theme.UsosPill(stringResource(R.string.home_work_resume), filled = true, onClick = onResume)
+        com.usos.launcher.ui.theme.UsosPill(stringResource(if (manual) R.string.home_work_resume_manual else R.string.home_work_resume), filled = true, onClick = onResume)
     }
 }
 
@@ -267,7 +277,7 @@ internal fun SectionTabs(state: HomeUiState, leisure: LeisureStatus?, edit: Edit
             val hover = edit.hoverSection == s.section
             val color = when {
                 hover -> accent
-                active -> UsosColors.Text
+                active -> if (com.usos.launcher.ui.theme.LocalHomeLook.current.accentOpen) accent else UsosColors.Text
                 frozen -> UsosColors.LeisureFrozen
                 else -> UsosColors.TextSecondary
             }
@@ -393,3 +403,7 @@ internal fun Mosaic(
         }
     }
 }
+
+/** Cabecera mínima de sección (opción de diseño): nombre más pequeño en una fila más baja. */
+internal val SectionRowHeightMin = 36.dp
+internal val SectionNameMin = UsosType.SectionName.copy(fontSize = 20.sp, lineHeight = 24.sp)

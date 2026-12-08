@@ -100,6 +100,8 @@ data class SectionUi(
     /** Piezas de mosaico en orden (como las empaqueta la vista) y tamaño de la pieza de info visible: base de la vista previa. */
     val entries: List<MosaicEntry> = emptyList(),
     val infoSize: TileSize? = null,
+    /** Reserva la última celda para CONGELAR (Ocio con la restricción encendida). */
+    val reservesFreeze: Boolean = false,
 )
 
 /** Pieza de información de una sección: tamaño, si está oculta y si hay algo que mostrar. */
@@ -110,6 +112,8 @@ data class InfoSpec(val kind: InfoKind, val size: TileSize, val hidden: Boolean,
 /** [workPaused] = el perfil de trabajo está en pausa: sus apps se ocultan y Trabajo ofrece activarlo. */
 data class HomeUiState(
     val sections: List<SectionUi>, val open: Section?, val workPaused: Boolean = false,
+    /** La pausa es la propia del launcher (no la del perfil de trabajo). */
+    val workPausedManual: Boolean = false,
     /** Piezas propias (destino, contactos) por clave de configuración. */
     val customTiles: Map<String, com.usos.launcher.data.tiles.CustomTile> = emptyMap(),
 )
@@ -271,30 +275,37 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private class Extras(
         val usage: Map<String, Int>, val info: Map<Section, InfoPiece>,
-        val prefs: MosaicPrefs, val specs: Map<Section, InfoSpec>,
+        val prefs: MosaicPrefs, val specs: Map<Section, InfoSpec>, val controlled: Boolean,
     )
+
+    /** Restricción del ocio encendida (por defecto): Ocio congela, cuenta tiempo y reserva el hueco de CONGELAR. */
+    val leisureControlled: StateFlow<Boolean> = leisureRepo.controlled
+    private fun reserves(section: Section) = SectionMosaic.reservesFreeze(section, leisureControlled.value)
 
     /** null hasta que apps, configuración y sección abierta están listas. */
     val state: StateFlow<HomeUiState?> = combine(
         apps, configStore.configs, open, openLoaded,
-        combine(todayUsage, infoPieces, mosaicPrefs, infoSpecs) { u, i, p, s -> Extras(u, i, p, s) },
+        combine(todayUsage, infoPieces, mosaicPrefs, infoSpecs, leisureRepo.controlled) { u, i, p, s, ctl -> Extras(u, i, p, s, ctl) },
     ) { a, c, o, loaded, extras ->
         val usage = extras.usage
         if (a == null || !loaded || a.any { it.key !in c }) return@combine null
         val grouped = SectionLayout.build(a, c)
-        val workPaused = a.any { !it.isMainProfile && it.isQuiet }
+        val profilePaused = a.any { !it.isMainProfile && it.isQuiet }
+        val workPaused = com.usos.launcher.data.sections.WorkPause.paused(profilePaused, extras.prefs.workPaused)
         val visible = extras.prefs.visibleSections
         HomeUiState(
             sections = visible.map { section ->
-                // Con el perfil de trabajo en pausa sus apps no se ven en ninguna sección.
-                val placed = grouped[section].orEmpty().filter { !it.app.isQuiet }
+                // Con Trabajo en pausa sus apps (las del perfil o, según el ajuste, toda la sección) no se ven.
+                val placed = grouped[section].orEmpty().filter {
+                    !com.usos.launcher.data.sections.WorkPause.hides(it.app.isQuiet, section, profilePaused, extras.prefs.workPaused, extras.prefs.workHideAll)
+                }
                 val infoSize = extras.specs[section]?.visibleSize
                 val info = if (infoSize != null) extras.info[section] ?: mapsFallback(section) else null
                 // La pieza de Mapas sustituye a la app de Mapas en el mosaico de Moverse.
                 val forMosaic = if (info?.kind == InfoKind.MAPS) placed.filter { it.app.packageName != InfoPieces.MAPS_PACKAGE } else placed
                 val packed = SectionMosaic.layout(
                     extras.prefs.columns, extras.prefs.rowsFor(section), if (info != null) infoSize else null,
-                    forMosaic.map { it.entry() }, reserveFreeze = SectionMosaic.reservesFreeze(section),
+                    forMosaic.map { it.entry() }, reserveFreeze = SectionMosaic.reservesFreeze(section, extras.controlled),
                 )
                 SectionUi(
                     section = section,
@@ -313,28 +324,44 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     rows = extras.prefs.rowsFor(section),
                     entries = forMosaic.map { it.entry() },
                     infoSize = if (info != null) infoSize else null,
+                    reservesFreeze = SectionMosaic.reservesFreeze(section, extras.controlled),
                 )
             },
             // Acordeón (por defecto): como siempre. Pestañas (opcional): siempre hay una abierta.
             open = if (extras.prefs.tabs) o?.takeIf { it in visible } ?: visible.first() else o,
             workPaused = workPaused,
+            workPausedManual = extras.prefs.workPaused && !profilePaused,
             customTiles = customTiles.value.associateBy { com.usos.launcher.data.tiles.CustomTiles.configKey(it.id) },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** Reanuda Trabajo: quita la pausa propia y, si el perfil de trabajo está en pausa, lo activa. */
     fun resumeWorkProfile() {
-        if (!repository.resumeWorkProfile()) showNotice(R.string.notice_work_resume_failed)
+        if (mosaicPrefs.value.workPaused) viewModelScope.launch { container.displayStore.setWorkPaused(false) }
+        val profilePaused = apps.value.orEmpty().any { !it.isMainProfile && it.isQuiet }
+        if (profilePaused && !repository.resumeWorkProfile()) showNotice(R.string.notice_work_resume_failed)
     }
+
+    fun setWorkPaused(on: Boolean) { viewModelScope.launch { container.displayStore.setWorkPaused(on) } }
+    fun setWorkHideAll(on: Boolean) { viewModelScope.launch { container.displayStore.setWorkHideAll(on) } }
+
+    /** Claves de las apps ocultas por la pausa de Trabajo (cajón y dock). */
+    private val workHidden: StateFlow<Set<String>> = combine(apps, configs, mosaicPrefs) { a, c, prefs ->
+        val list = a.orEmpty()
+        val profilePaused = list.any { !it.isMainProfile && it.isQuiet }
+        list.filter { com.usos.launcher.data.sections.WorkPause.hides(it.isQuiet, c[it.key]?.section, profilePaused, prefs.workPaused, prefs.workHideAll) }
+            .map { it.key }.toSet()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     private fun mapsFallback(section: Section): InfoPiece? =
         if (section == Section.MOVE) InfoPieces.mapsPiece(true) else null
 
     /** Todas las apps para la busqueda; las de ocio llevan `frozen` mientras el ocio no este abierto. */
     val searchItems: StateFlow<List<SearchItem>> = combine(
-        apps, configs, leisure.map { it?.isOpen == true }.distinctUntilChanged(),
-    ) { a, c, leisureOpen ->
+        apps, configs, leisure.map { it?.isOpen == true }.distinctUntilChanged(), workHidden,
+    ) { a, c, leisureOpen, hidden ->
         a.orEmpty().mapNotNull { app ->
-            if (app.isQuiet) return@mapNotNull null
+            if (app.isQuiet || app.key in hidden) return@mapNotNull null
             val cfg = c[app.key] ?: return@mapNotNull null
             val code = cfg.code?.takeIf { it.isNotBlank() } ?: app.defaultCode
             SearchItem(app, code, cfg.section, frozen = cfg.section == Section.LEISURE && !leisureOpen)
@@ -361,7 +388,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             storageBytes = ex?.storage,
             mosaicFull = cfg.section != Section.NONE && !SectionMosaic.fits(
                 ps.first.columns, ps.first.rowsFor(cfg.section), ps.second[cfg.section]?.visibleSize,
-                placed.map { it.entry() }, key, SectionMosaic.reservesFreeze(cfg.section),
+                placed.map { it.entry() }, key, reserves(cfg.section),
             ),
             rows = ps.first.rowsFor(cfg.section),
         )
@@ -371,6 +398,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch { leisureRepo.load() }
+        viewModelScope.launch { leisureRepo.status.collect { onLeisureStatus(it) } }
         viewModelScope.launch {
             open.value = settings.lastOpenSection.first()
             openLoaded.value = true
@@ -732,7 +760,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val prefs = mosaicPrefs.value
         return SectionMosaic.fits(
             prefs.columns, prefs.rowsFor(section), infoSpecs.value[section]?.visibleSize, entries, key,
-            SectionMosaic.reservesFreeze(section),
+            reserves(section),
         )
     }
 
@@ -800,13 +828,16 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun setRows(section: Section, n: Int) { viewModelScope.launch { container.displayStore.setRows(section, n) } }
     fun setInfoSize(kind: InfoKind, size: TileSize) { viewModelScope.launch { container.displayStore.setInfoSize(kind, size) } }
     fun setInfoHidden(kind: InfoKind, hidden: Boolean) { viewModelScope.launch { container.displayStore.setInfoHidden(kind, hidden) } }
+    val homeLook: StateFlow<com.usos.launcher.data.sections.HomeLook> = container.displayStore.homeLook
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.usos.launcher.data.sections.HomeLook())
     val dockPrefs: StateFlow<com.usos.launcher.data.sections.DockPrefs> = container.displayStore.dockPrefs
         .stateIn(viewModelScope, SharingStarted.Eagerly, com.usos.launcher.data.sections.DockPrefs())
 
     /** Apps de cada hueco del dock (null = vacío o desinstalada). */
-    val dockApps: StateFlow<List<AppEntry?>> = combine(dockPrefs, apps) { d, a ->
+    val dockApps: StateFlow<List<AppEntry?>> = combine(dockPrefs, apps, workHidden) { d, a, hidden ->
         val byKey = a.orEmpty().associateBy { it.key }
-        (0 until d.slots).map { i -> d.at(i)?.let { byKey[it] } }
+        // Las ocultas por la pausa de Trabajo se marcan en pausa: el dock solo las muestra en edición.
+        (0 until d.slots).map { i -> d.at(i)?.let { byKey[it] }?.let { if (it.key in hidden) it.copy(isQuiet = true) else it } }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun setDockOn(on: Boolean) { viewModelScope.launch { container.displayStore.setDockOn(on) } }
@@ -866,7 +897,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun layoutOf(section: Section, entries: List<MosaicEntry>, info: TileSize?, rows: Int = mosaicPrefs.value.rowsFor(section)) =
         SectionMosaic.layout(
-            mosaicPrefs.value.columns, rows, info, entries, SectionMosaic.reservesFreeze(section),
+            mosaicPrefs.value.columns, rows, info, entries, reserves(section),
         )
 
     /** Suelta [key] en [section]: la mueve ahi si hace falta, la mete en el mosaico y la ordena segun [target]. */
@@ -1045,9 +1076,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 ?.let { com.usos.launcher.data.tiles.TileIntents.launch(container.appContext, it) }
             return
         }
-        // El launcher nunca abre apps de ocio congeladas, venga la peticion de donde venga.
+        // El launcher nunca abre apps de ocio congeladas, venga la peticion de donde venga: muestra el panel de
+        // Ocio encima de donde se esté (cajón o inicio) y, si se descongela, abre esta app al acabar la espera.
         if (configs.value[app.key]?.section == Section.LEISURE && !leisureRepo.isOpen()) {
-            revealLeisure()
+            thawApp = app
+            _leisureSheet.value = true
             return
         }
         when {
@@ -1075,7 +1108,23 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val _leisureSheet = MutableStateFlow(false)
     val leisureSheet: StateFlow<Boolean> = _leisureSheet
 
-    fun closeLeisureSheet() { _leisureSheet.value = false }
+    fun closeLeisureSheet() {
+        _leisureSheet.value = false
+        thawApp = null
+    }
+
+    /** App de ocio que se tocó congelada: se abre en cuanto el ocio se abre (fin de la cuenta atrás). */
+    private var thawApp: AppEntry? = null
+
+    /** Ocio abierto (o libre): cierra el panel y abre la app pendiente, si la hay. */
+    private fun onLeisureStatus(status: LeisureStatus?) {
+        if (status?.isOpen != true) return
+        if (_leisureSheet.value) _leisureSheet.value = false
+        val app = thawApp ?: return
+        thawApp = null
+        closeSearch()
+        openApp(app)
+    }
 
     /**
      * Cierra la busqueda y abre la seccion Ocio en inicio, sin abrir ninguna app. Si Ocio está oculta en inicio,
@@ -1102,7 +1151,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun onQueryChange(text: String) { _query.value = text }
 
     fun pickFromSearch(item: SearchItem) {
-        closeSearch()
+        // Congelada: el cajón sigue abierto debajo del panel de Ocio (se cierra al abrir la app).
+        if (!item.frozen) closeSearch()
         openApp(item.app)
     }
 
@@ -1130,12 +1180,19 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun startThaw(durationMin: Int) { leisureRepo.startThaw(durationMin) }
 
-    fun cancelThaw() { leisureRepo.cancelThaw() }
+    fun cancelThaw() {
+        thawApp = null
+        leisureRepo.cancelThaw()
+    }
 
     fun freezeLeisure() { leisureRepo.freeze() }
 
     /** Salir del launcher cancela una descongelacion en curso. */
-    fun onLauncherStopped() { leisureRepo.cancelThaw() }
+    fun onLauncherStopped() {
+        // Al abrir la app pendiente el launcher se detiene: entonces ya no hay espera que cancelar.
+        thawApp = null
+        leisureRepo.cancelThaw()
+    }
 
     private fun showNotice(@StringRes id: Int, vararg args: Any) {
         noticeJob?.cancel()

@@ -102,5 +102,6 @@ object SectionMosaic {
         return key !in layout(columns, rows, info, forced, reserveFreeze).skipped
     }
 
-    fun reservesFreeze(section: Section) = section == Section.LEISURE
+    /** Hueco de CONGELAR: solo en Ocio y solo con la restricción del ocio encendida. */
+    fun reservesFreeze(section: Section, controlled: Boolean = true) = controlled && section == Section.LEISURE
 }

@@ -239,9 +239,11 @@ fun HomeScreen(
     val notifMode by viewModel.notifMode.collectAsStateWithLifecycle()
     val notifCounts by com.usos.launcher.service.NotificationState.counts.collectAsStateWithLifecycle()
     val notifBadges = remember(notifMode, notifCounts) { com.usos.launcher.ui.theme.NotifBadges(notifMode, notifCounts) }
+    val homeLook by viewModel.homeLook.collectAsStateWithLifecycle()
     CompositionLocalProvider(
         LocalIconPrefs provides iconPrefs, LocalIcons provides viewModel.iconRepository,
         com.usos.launcher.ui.theme.LocalNotifBadges provides notifBadges,
+        com.usos.launcher.ui.theme.LocalHomeLook provides homeLook,
     ) {
     val bgPrefs by viewModel.background.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {

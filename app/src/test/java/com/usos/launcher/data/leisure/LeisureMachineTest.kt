@@ -251,4 +251,31 @@ class LeisureMachineTest {
         assertEquals(5, LeisureLimits.clampWait(1))
         assertEquals(60, LeisureLimits.clampWait(100))
     }
+
+    @Test fun controlOffOpensWithoutSpending() {
+        machine.setControl(false)
+        val s = machine.tick()
+        assertEquals(LeisureStatus.Unrestricted, s)
+        assertTrue(s.isOpen)
+        assertFalse(machine.requestThaw(30, 20))
+        clock.advanceMin(24 * 60)
+        assertEquals(LeisureStatus.Unrestricted, machine.tick())
+        assertEquals(0, machine.state.spentTodayMin)
+        machine.setControl(true)
+        assertEquals(LeisureStatus.Frozen(60), machine.tick())
+    }
+
+    @Test fun controlOffClosesOpenSessionAndCancelsThaw() {
+        openSession(30)
+        clock.advanceMin(10)
+        machine.setControl(false)
+        assertEquals(10, machine.state.spentTodayMin)
+        assertNull(machine.state.sessionStartedAt)
+        machine.setControl(true)
+        assertEquals(LeisureStatus.Frozen(50), machine.tick())
+        assertTrue(machine.requestThaw(15, 20))
+        machine.setControl(false)
+        machine.setControl(true)
+        assertEquals(LeisureStatus.Frozen(50), machine.tick())
+    }
 }

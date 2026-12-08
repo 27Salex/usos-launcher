@@ -164,7 +164,7 @@ class EditState {
             val ui = sections[sec ?: return@run null] ?: return@run null
             MosaicEdit.previewMove(
                 ui.columns, ui.rows, ui.infoSize, ui.entries, ui.placements, key, cell,
-                SectionMosaic.reservesFreeze(ui.section),
+                ui.reservesFreeze,
             )?.let { EditPreview(ui.section, key, it.layout) }
         }
     }
@@ -224,7 +224,7 @@ class EditState {
         if (size == resizeSize && !moved) return
         resizeSize = size
         if (size == resizeFrom) { preview = null; resizeOrder = null; return }
-        val reserve = SectionMosaic.reservesFreeze(sec)
+        val reserve = ui.reservesFreeze
         if (key == SectionMosaic.INFO_KEY) {
             // La pieza de información va siempre primera: solo cambia su tamaño (y no puede ocultar a otras).
             val before = SectionMosaic.layout(ui.columns, ui.rows, ui.infoSize, ui.entries, reserve)

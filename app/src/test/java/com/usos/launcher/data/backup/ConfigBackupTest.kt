@@ -34,4 +34,9 @@ class ConfigBackupTest {
         assertEquals("keep", dst[stringPreferencesKey("update_last_check")])
         assertEquals(1, decoded.feeds.size)
     }
+
+    @Test fun leisureControlIsNeverImportedOrExported() {
+        org.junit.Assert.assertTrue(ConfigBackup.isLocal("leisure_control_off"))
+        org.junit.Assert.assertFalse(ConfigBackup.isLocal("leisure_budget_min"))
+    }
 }

@@ -129,6 +129,7 @@ fun ClockBlock(
     onWeather: () -> Unit,
     onClock: (() -> Unit)? = null,
     onLongClock: (() -> Unit)? = null,
+    look: com.usos.launcher.data.sections.HomeLook = com.usos.launcher.data.sections.HomeLook(),
 ) {
     val animated = clock.animated && LocalAnimationsEnabled.current
     val breathes = animated && (clock.type == ClockType.DOTS || clock.type == ClockType.DIGITAL)
@@ -142,10 +143,21 @@ fun ClockBlock(
     val shown = weather?.takeIf { weatherPrefs.on && Weather.isVisible(it.fetchedAt, System.currentTimeMillis()) }
     val weatherColor = if (weatherPrefs.accentColor) LocalAccent.current else UsosColors.Text
 
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(
+    val align = when (look.clockAlign) {
+        com.usos.launcher.data.sections.BlockAlign.CENTER -> Alignment.CenterHorizontally
+        com.usos.launcher.data.sections.BlockAlign.START -> Alignment.Start
+        com.usos.launcher.data.sections.BlockAlign.END -> Alignment.End
+    }
+    val rowArrangement = when (look.clockAlign) {
+        com.usos.launcher.data.sections.BlockAlign.CENTER -> Arrangement.Center
+        com.usos.launcher.data.sections.BlockAlign.START -> Arrangement.Start
+        com.usos.launcher.data.sections.BlockAlign.END -> Arrangement.End
+    }
+    val weatherBelow = shown != null && weatherPrefs.belowClock && look.showClock
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = align) {
+        if (look.showClock) Column(
             if (onClock != null || onLongClock != null) Modifier.tap(onLongClick = onLongClock) { onClock?.invoke() } else Modifier,
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = align,
         ) {
         when (clock.type) {
             ClockType.DOTS -> {
@@ -156,7 +168,14 @@ fun ClockBlock(
                 }
             }
             ClockType.DIGITAL -> DigitalClock(time, clock.seconds, sep)
-            ClockType.MONO -> UsosText(
+            ClockType.MONO -> if (look.textClock == com.usos.launcher.data.sections.TextClockLayout.STACK) {
+                // Vertical: horas sobre minutos (y segundos, más pequeños), en mono grande.
+                Column(horizontalAlignment = align) {
+                    UsosText("%02d".format(time.hour), MonoStackStyle, UsosColors.Text)
+                    UsosText("%02d".format(time.minute), MonoStackStyle, UsosColors.Text)
+                    if (clock.seconds) UsosText("%02d".format(time.second), MonoClockStyle, UsosColors.TextSecondary)
+                }
+            } else UsosText(
                 if (clock.seconds) "%02d:%02d:%02d".format(time.hour, time.minute, time.second)
                 else "%02d:%02d".format(time.hour, time.minute),
                 MonoClockStyle, UsosColors.Text,
@@ -164,16 +183,19 @@ fun ClockBlock(
             ClockType.ANALOG -> AnalogClock(time, clock.seconds)
         }
         }
-        if (shown != null && weatherPrefs.belowClock) {
+        if (weatherBelow) {
             Spacer(Modifier.height(8.dp))
-            WeatherLabel(shown, weatherPrefs, weatherColor, onWeather)
+            WeatherLabel(shown!!, weatherPrefs, weatherColor, onWeather)
         }
-        Spacer(Modifier.height(if (shown != null && weatherPrefs.belowClock) 7.dp else 15.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            DateLabel(now.toLocalDate())
-            if (shown != null && !weatherPrefs.belowClock) {
-                Spacer(Modifier.width(12.dp))
-                WeatherLabel(shown, weatherPrefs, weatherColor, onWeather, Modifier.weight(1f, fill = false))
+        val weatherInRow = shown != null && !weatherBelow
+        if (look.showDate || weatherInRow) {
+            if (look.showClock) Spacer(Modifier.height(if (weatherBelow) 7.dp else 15.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = rowArrangement) {
+                if (look.showDate) DateLabel(now.toLocalDate())
+                if (weatherInRow) {
+                    if (look.showDate) Spacer(Modifier.width(12.dp))
+                    WeatherLabel(shown!!, weatherPrefs, weatherColor, onWeather, Modifier.weight(1f, fill = false))
+                }
             }
         }
     }
@@ -185,6 +207,9 @@ private val DigitalStyle = TextStyle(
 private val DigitalSecondsStyle = DigitalStyle.copy(fontSize = 28.sp)
 private val MonoClockStyle = TextStyle(
     fontFamily = JetBrainsMono, fontWeight = FontWeight.Medium, fontSize = 18.sp, letterSpacing = 0.1.em,
+)
+private val MonoStackStyle = TextStyle(
+    fontFamily = JetBrainsMono, fontWeight = FontWeight.Medium, fontSize = 56.sp, lineHeight = 58.sp, letterSpacing = 0.04.em,
 )
 
 /** Digital grande en Space Grotesk; el separador "respira" si hay [sep]. */

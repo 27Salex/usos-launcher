@@ -7,6 +7,8 @@ data class LeisureState(
     val day: Long = 0L,
     val sessionStartedAt: Long? = null,
     val sessionEndsAt: Long? = null,
+    /** Restricción del ocio apagada (opcional, encendida por defecto): sin congelar, sin presupuesto ni bloqueo. */
+    val controlOff: Boolean = false,
 )
 
 object LeisureLimits {
@@ -39,7 +41,8 @@ object LeisureLimits {
 
 /** Estado visible del ocio. */
 sealed interface LeisureStatus {
-    val isOpen: Boolean get() = this is Open
+    /** Las apps de ocio se pueden abrir: sesión abierta o restricción apagada. */
+    val isOpen: Boolean get() = this is Open || this is Unrestricted
 
     data class Frozen(val remainingMin: Int) : LeisureStatus {
         val durations: List<Int> get() = LeisureLimits.available(remainingMin)
@@ -50,4 +53,7 @@ sealed interface LeisureStatus {
     data class Open(val minutesLeft: Int, val endsAt: Long) : LeisureStatus
 
     data object NoBudget : LeisureStatus
+
+    /** Restricción del ocio apagada: Ocio es una sección más (sin congelar, sin contar tiempo, sin bloqueo). */
+    data object Unrestricted : LeisureStatus
 }

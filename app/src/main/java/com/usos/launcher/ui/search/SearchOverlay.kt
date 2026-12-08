@@ -1,6 +1,16 @@
 package com.usos.launcher.ui.search
 
 import com.usos.launcher.ui.theme.UsosPill
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.launch
+import com.usos.launcher.ui.theme.LocalAnimationsEnabled
+import com.usos.launcher.ui.theme.usosTween
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -132,34 +142,166 @@ fun SearchOverlay(
         val topY = statusTop + 8.dp
 
         val allGroups = remember(items, query, pwaKeywords) { SearchFilter.groups(items, query, pwaKeywords) }
-        // Pestañas (opcional): sin texto, una sección cada vez; al escribir se busca en todas.
-        var tab by rememberSaveable { mutableStateOf<String?>(null) }
-        val tabbed = tabs && query.isBlank()
-        val groups = if (tabbed && tab != null) allGroups.filter { it.section.name == tab }.ifEmpty { allGroups } else allGroups
         val ranked = remember(items, query, pwaKeywords) { SearchFilter.ranked(items, query, pwaKeywords) }
         val showSettings = SearchFilter.matchesSettings(query)
-        val listState = rememberLazyListState()
+        // Pestañas (opcional): sin texto, una página por sección (la primera = todas) que se cambia deslizando en
+        // horizontal o tocando la píldora, con animación; al escribir se busca en todas en una sola lista.
+        val tabbed = tabs && query.isBlank()
+        val pager = rememberPagerState { 1 + allGroups.size }
+        val listStates = remember { mutableStateMapOf<Int, LazyListState>() }
+        val mainList = rememberLazyListState()
+        val currentList = if (tabbed) listStates[pager.currentPage] else mainList
+        val scope = rememberCoroutineScope()
+        val animations = LocalAnimationsEnabled.current
+        val results: @Composable (LazyListState, List<SearchGroup>) -> Unit = { state, groups ->
+            ResultsList(
+                state, query, items, groups, ranked, showSettings, suggestions, assistantName, navBar,
+                onSubmit, onAsk, onOpenSettings, onSuggestion, onPick, onLongPick,
+            )
+        }
         Column(
             Modifier
                 .fillMaxSize()
                 // Deslizar hacia abajo con la lista arriba del todo cierra la busqueda.
-                .swipeVertical(accept = { !listState.canScrollBackward }, onDown = onClose)
+                .swipeVertical(accept = { currentList?.canScrollBackward != true }, onDown = onClose)
                 .alpha(p)
                 .padding(top = topY + SearchFieldHeight + 8.dp)
                 .imePadding(),
         ) {
             if (tabbed) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                        .padding(start = UsosDimens.ScreenMargin, end = UsosDimens.ScreenMargin, top = 8.dp),
+                val pills = rememberLazyListState()
+                LaunchedEffect(pager.currentPage) { pills.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0)) }
+                LazyRow(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    state = pills,
+                    contentPadding = PaddingValues(horizontal = UsosDimens.ScreenMargin),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    UsosPill(stringResource(R.string.search_tab_all), filled = tab == null, onClick = { tab = null })
-                    allGroups.forEach { g ->
-                        UsosPill(stringResource(g.section.titleRes).uppercase(), filled = tab == g.section.name, onClick = { tab = g.section.name })
+                    val labels = listOf("" to null) + allGroups.map { it.section.name to it.section.titleRes }
+                    items(labels.size) { i ->
+                        val label = labels[i].second?.let { stringResource(it).uppercase() } ?: stringResource(R.string.search_tab_all)
+                        UsosPill(label, filled = pager.currentPage == i, onClick = {
+                            scope.launch {
+                                if (animations) pager.animateScrollToPage(i, animationSpec = usosTween(true)) else pager.scrollToPage(i)
+                            }
+                        })
                     }
                 }
+                HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { page ->
+                    val state = rememberLazyListState()
+                    DisposableEffect(page, state) {
+                        listStates[page] = state
+                        onDispose { if (listStates[page] === state) listStates.remove(page) }
+                    }
+                    val groups = if (page == 0) allGroups else allGroups.getOrNull(page - 1)?.let { listOf(it) }.orEmpty()
+                    results(state, groups)
+                }
+            } else {
+                results(mainList, allGroups)
             }
+        }
+
+        // La barra, encima de todo.
+        val barHeight = lerp(SearchBarRestHeight, SearchFieldHeight, p)
+        val radius = lerp(UsosDimens.RadiusSearch, UsosDimens.RadiusPiece, p)
+        val shape = RoundedCornerShape(radius)
+        Box(
+            Modifier
+                .padding(horizontal = UsosDimens.ScreenMargin)
+                .padding(end = lerp(restEndInset, 0.dp, p))
+                .offset { IntOffset(0, lerp(restTop, topY, p).roundToPx()) }
+                .fillMaxWidth()
+                .height(barHeight)
+                .background(UsosColors.Surface, shape)
+                .border(1.dp, UsosColors.Border, shape)
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (query.isEmpty()) UsosText(stringResource(R.string.search_hint), UsosType.SearchHint, UsosColors.TextSecondary)
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = UsosType.SearchInput.themed().copy(color = UsosColors.Text),
+                cursorBrush = SolidColor(LocalAccent.current),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                modifier = Modifier.fillMaxWidth().padding(end = 36.dp).focusRequester(focus),
+            )
+            SettingsGlyph(onOpenSettings, Modifier.align(Alignment.CenterEnd).offset(x = 12.dp).alpha(p))
+        }
+    }
+}
+
+@Composable
+private fun GridRow(row: List<SearchItem>, onPick: (SearchItem) -> Unit, onLongPick: (SearchItem) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = GridGap),
+        horizontalArrangement = Arrangement.spacedBy(GridGap),
+    ) {
+        row.forEach { item -> SmallTile(item, Modifier.weight(1f), onPick, onLongPick) }
+        repeat(4 - row.size) { Box(Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun SmallTile(
+    item: SearchItem,
+    modifier: Modifier,
+    onPick: (SearchItem) -> Unit,
+    onLongPick: (SearchItem) -> Unit,
+) {
+    val shape = RoundedCornerShape(UsosDimens.RadiusPiece)
+    val dim = item.app.isQuiet
+    val nameColor = if (item.frozen) UsosColors.LeisureFrozen else UsosColors.TextSecondary
+    val badge = com.usos.launcher.ui.theme.LocalNotifBadges.current
+    val notify = badge.show(item.app.key, item.frozen)
+    val dotOn = notify && badge.mode == com.usos.launcher.data.notify.NotifMode.DOT
+    val borderOn = notify && badge.mode == com.usos.launcher.data.notify.NotifMode.BORDER
+    val accentNow = LocalAccent.current
+    Column(
+        modifier
+            .height(SmallTileHeight)
+            .alpha(if (dim) 0.35f else 1f)
+            .background(UsosColors.Surface, shape)
+            .border(if (borderOn) 1.5.dp else 1.dp, if (borderOn) accentNow else UsosColors.Border, shape)
+            .drawWithContent {
+                drawContent()
+                if (dotOn) drawCircle(accentNow, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width - 10.dp.toPx(), 10.dp.toPx()))
+            }
+            .tap(onLongClick = { onLongPick(item) }) { onPick(item) }
+            .padding(8.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        TileHead(item.app, item.code, UsosType.SmallCode, if (item.frozen) UsosColors.LeisureFrozen else UsosColors.Text, 22.dp, invert = false)
+        Column {
+            UsosText(com.usos.launcher.ui.theme.LocalHomeLook.current.appName(item.app.label), UsosType.SmallName, nameColor)
+            if (item.frozen) {
+                UsosText(stringResource(R.string.search_leisure_frozen), UsosType.SmallTag, LocalAccent.current, maxLines = 2)
+            }
+        }
+    }
+}
+
+/** Lista de resultados: acciones (con texto), apps por exactitud o por sección y sugerencias. */
+@Composable
+private fun ResultsList(
+    listState: LazyListState,
+    query: String,
+    items: List<SearchItem>,
+    groups: List<SearchGroup>,
+    ranked: List<SearchItem>,
+    showSettings: Boolean,
+    suggestions: List<String>,
+    assistantName: String?,
+    navBar: Dp,
+    onSubmit: () -> Unit,
+    onAsk: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onSuggestion: (String) -> Unit,
+    onPick: (SearchItem) -> Unit,
+    onLongPick: (SearchItem) -> Unit,
+) {
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = listState,
@@ -242,86 +384,4 @@ fun SearchOverlay(
                     }
                 }
             }
-        }
-
-        // La barra, encima de todo.
-        val barHeight = lerp(SearchBarRestHeight, SearchFieldHeight, p)
-        val radius = lerp(UsosDimens.RadiusSearch, UsosDimens.RadiusPiece, p)
-        val shape = RoundedCornerShape(radius)
-        Box(
-            Modifier
-                .padding(horizontal = UsosDimens.ScreenMargin)
-                .padding(end = lerp(restEndInset, 0.dp, p))
-                .offset { IntOffset(0, lerp(restTop, topY, p).roundToPx()) }
-                .fillMaxWidth()
-                .height(barHeight)
-                .background(UsosColors.Surface, shape)
-                .border(1.dp, UsosColors.Border, shape)
-                .padding(horizontal = 20.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (query.isEmpty()) UsosText(stringResource(R.string.search_hint), UsosType.SearchHint, UsosColors.TextSecondary)
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = UsosType.SearchInput.themed().copy(color = UsosColors.Text),
-                cursorBrush = SolidColor(LocalAccent.current),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                modifier = Modifier.fillMaxWidth().padding(end = 36.dp).focusRequester(focus),
-            )
-            SettingsGlyph(onOpenSettings, Modifier.align(Alignment.CenterEnd).offset(x = 12.dp).alpha(p))
-        }
-    }
-}
-
-@Composable
-private fun GridRow(row: List<SearchItem>, onPick: (SearchItem) -> Unit, onLongPick: (SearchItem) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = GridGap),
-        horizontalArrangement = Arrangement.spacedBy(GridGap),
-    ) {
-        row.forEach { item -> SmallTile(item, Modifier.weight(1f), onPick, onLongPick) }
-        repeat(4 - row.size) { Box(Modifier.weight(1f)) }
-    }
-}
-
-@Composable
-private fun SmallTile(
-    item: SearchItem,
-    modifier: Modifier,
-    onPick: (SearchItem) -> Unit,
-    onLongPick: (SearchItem) -> Unit,
-) {
-    val shape = RoundedCornerShape(UsosDimens.RadiusPiece)
-    val dim = item.app.isQuiet
-    val nameColor = if (item.frozen) UsosColors.LeisureFrozen else UsosColors.TextSecondary
-    val badge = com.usos.launcher.ui.theme.LocalNotifBadges.current
-    val notify = badge.show(item.app.key, item.frozen)
-    val dotOn = notify && badge.mode == com.usos.launcher.data.notify.NotifMode.DOT
-    val borderOn = notify && badge.mode == com.usos.launcher.data.notify.NotifMode.BORDER
-    val accentNow = LocalAccent.current
-    Column(
-        modifier
-            .height(SmallTileHeight)
-            .alpha(if (dim) 0.35f else 1f)
-            .background(UsosColors.Surface, shape)
-            .border(if (borderOn) 1.5.dp else 1.dp, if (borderOn) accentNow else UsosColors.Border, shape)
-            .drawWithContent {
-                drawContent()
-                if (dotOn) drawCircle(accentNow, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width - 10.dp.toPx(), 10.dp.toPx()))
-            }
-            .tap(onLongClick = { onLongPick(item) }) { onPick(item) }
-            .padding(8.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        TileHead(item.app, item.code, UsosType.SmallCode, if (item.frozen) UsosColors.LeisureFrozen else UsosColors.Text, 22.dp, invert = false)
-        Column {
-            UsosText(item.app.label.uppercase(), UsosType.SmallName, nameColor)
-            if (item.frozen) {
-                UsosText(stringResource(R.string.search_leisure_frozen), UsosType.SmallTag, LocalAccent.current, maxLines = 2)
-            }
-        }
-    }
 }

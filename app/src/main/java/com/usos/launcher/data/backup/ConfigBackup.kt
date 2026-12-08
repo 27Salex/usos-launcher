@@ -28,7 +28,8 @@ data class ConfigFile(val app: String = APP, val version: Int = 1, val prefs: Ma
 object ConfigBackup {
     /** Claves propias de este dispositivo o cachés: ni se exportan ni se sobrescriben al importar. */
     fun isLocal(key: String): Boolean =
-        key.startsWith("update_") || key == "weather_cache" || key.startsWith("read_tokens") || key == "calendar_asked"
+        key.startsWith("update_") || key == "weather_cache" || key.startsWith("read_tokens") || key == "calendar_asked" ||
+            key == "leisure_control_off" // quitar la restricción del ocio solo se hace con la huella o el PIN
 
     fun fromPrefs(map: Map<Preferences.Key<*>, Any>): Map<String, PrefValue> = map.mapNotNull { (k, v) ->
         if (isLocal(k.name)) return@mapNotNull null

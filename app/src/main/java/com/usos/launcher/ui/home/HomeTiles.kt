@@ -245,19 +245,34 @@ internal fun AppTile(
     val dotColor = if (fill == accent) onFill else accent
     val dotOn = notify && badge.mode == com.usos.launcher.data.notify.NotifMode.DOT
     val borderOn = notify && badge.mode == com.usos.launcher.data.notify.NotifMode.BORDER
+    val look = com.usos.launcher.ui.theme.LocalHomeLook.current
+    val name = look.appName(tile.app.label)
     Box(modifier.alpha(if (tile.dimmed) 0.35f else 1f)) {
-    Column(
-        Modifier.fillMaxSize()
-            .background(fill, shape)
-            .border(if (borderOn) 1.5.dp else 1.dp, if (borderOn) dotColor else edge, shape)
-            .then(if (interactive) Modifier.pressGestures(onLongPress = onEnterEdit) { onOpenApp(tile.app) } else Modifier)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
+    val tileModifier = Modifier.fillMaxSize()
+        .background(fill, shape)
+        .border(if (borderOn) 1.5.dp else 1.dp, if (borderOn) dotColor else edge, shape)
+        .then(if (interactive) Modifier.pressGestures(onLongPress = onEnterEdit) { onOpenApp(tile.app) } else Modifier)
+        .padding(12.dp)
+    val head: @Composable () -> Unit = {
         TileHead(tile.app, tile.code, UsosType.TileCode, codeColor, 28.dp, invert = filled && onFill == UsosColors.OnAccent)
-        Column {
+    }
+    if (look.tileLabel == com.usos.launcher.data.sections.TileLabel.BOTTOM) {
+        Column(tileModifier, verticalArrangement = Arrangement.SpaceBetween) {
+            head()
+            Column {
+                tile.usageMin?.let { UsosText(UsageSummary.format(it), UsosType.Label, codeColor) }
+                UsosText(name, UsosType.TileName, nameColor)
+            }
+        }
+    } else {
+        // Centrado: icono o código en el centro y, debajo, el nombre (salvo «sin nombre») y el uso.
+        Column(tileModifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            head()
+            if (look.tileLabel == com.usos.launcher.data.sections.TileLabel.CENTER) {
+                Spacer(Modifier.height(6.dp))
+                UsosText(name, UsosType.TileName.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), nameColor)
+            }
             tile.usageMin?.let { UsosText(UsageSummary.format(it), UsosType.Label, codeColor) }
-            UsosText(tile.app.label.uppercase(), UsosType.TileName, nameColor)
         }
     }
     if (dotOn) {

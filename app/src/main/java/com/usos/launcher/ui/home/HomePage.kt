@@ -229,12 +229,15 @@ internal fun HomePage(
                 .padding(horizontal = UsosDimens.ScreenMargin),
         ) {
             Spacer(Modifier.height(topSpacing()))
+            val look = com.usos.launcher.ui.theme.LocalHomeLook.current
             ClockBlock(
                 now, clock, weatherPrefs, weather, onWeather = onOpenWeather, onClock = onOpenClock,
-                onLongClock = { NightstandActivity.open(nightCtx) },
+                onLongClock = { NightstandActivity.open(nightCtx) }, look = look,
             )
-            Spacer(Modifier.height(16.dp))
-            WeekStrip(now.toLocalDate())
+            if (look.showWeek) {
+                Spacer(Modifier.height(16.dp))
+                WeekStrip(now.toLocalDate())
+            }
             Spacer(Modifier.height(12.dp))
 
             val tabs = tabsMode
@@ -247,7 +250,7 @@ internal fun HomePage(
                     state.sections.filter { !tabs || it.section == state.open }.forEach { s ->
                         SectionBlock(
                             s, isOpen = state.open == s.section, tabbed = tabs, leisure = leisure, blockerActive = blockerActive,
-                            workPaused = state.workPaused && s.section == Section.WORK, onResumeWork = onResumeWork,
+                            workPaused = state.workPaused && s.section == Section.WORK, workPausedManual = state.workPausedManual, onResumeWork = onResumeWork,
                             editing = editing, edit = edit, editActions = editActions,
                             onAdd = { cell -> adding = s.section to cell },
                             onToggle = { sec -> edit.clearSelection(); onToggle(sec) }, onOpenApp = onOpenApp, onEnterEdit = onEnterEdit,

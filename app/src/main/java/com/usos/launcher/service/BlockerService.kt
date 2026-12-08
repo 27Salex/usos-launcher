@@ -79,9 +79,9 @@ class BlockerService : AccessibilityService() {
 
     /** Pasos 4 y 5: reprograma el temporizador y expulsa al cerrarse una sesion con ocio delante. */
     private fun onStatus(status: LeisureStatus?) {
-        val open = status is LeisureStatus.Open
-        if (open) {
-            val endsAt = (status as LeisureStatus.Open).endsAt
+        val open = status?.isOpen == true
+        val endsAt = (status as? LeisureStatus.Open)?.endsAt
+        if (endsAt != null) {
             // Se reprograma solo si cambia el fin (el estado se republica cada minuto).
             if (timer == null || timer?.isActive != true || scheduledEnd != endsAt) schedule(endsAt)
         } else {

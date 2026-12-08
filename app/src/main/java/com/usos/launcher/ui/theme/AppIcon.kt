@@ -69,6 +69,9 @@ fun CountBubble(count: Int, color: Color, textColor: Color, modifier: Modifier =
 }
 
 val LocalNotifBadges = compositionLocalOf { NotifBadges() }
+
+/** Opciones de diseño del inicio (nombres de piezas, cabeceras, reloj); por defecto, el inicio de siempre. */
+val LocalHomeLook = compositionLocalOf { com.usos.launcher.data.sections.HomeLook() }
 val LocalIcons = compositionLocalOf<IconRepository?> { null }
 
 /** Icono de la app (null mientras carga o si el modo es Ninguno). */

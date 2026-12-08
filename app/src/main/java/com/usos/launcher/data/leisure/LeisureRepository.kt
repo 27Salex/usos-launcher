@@ -3,6 +3,7 @@ package com.usos.launcher.data.leisure
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +31,7 @@ class LeisureRepository(
     private val startedKey = longPreferencesKey("leisure_session_started_at")
     private val endsKey = longPreferencesKey("leisure_session_ends_at")
     private val waitKey = intPreferencesKey("wait_seconds")
+    private val controlOffKey = booleanPreferencesKey("leisure_control_off")
 
     private var machine: LeisureMachine? = null
     var waitSeconds: Int = LeisureLimits.DEFAULT_WAIT_SECONDS
@@ -37,6 +39,10 @@ class LeisureRepository(
 
     private val _status = MutableStateFlow<LeisureStatus?>(null)
     val status: StateFlow<LeisureStatus?> = _status
+
+    private val _controlled = MutableStateFlow(true)
+    /** La restricción del ocio está encendida (true hasta cargar). */
+    val controlled: StateFlow<Boolean> = _controlled
 
     private val _budget = MutableStateFlow(LeisureLimits.DEFAULT_BUDGET_MIN)
     val budget: StateFlow<Int> = _budget
@@ -57,6 +63,7 @@ class LeisureRepository(
                     if (started != null) p[startedKey] = started else p.remove(startedKey)
                     if (ends != null) p[endsKey] = ends else p.remove(endsKey)
                     p[waitKey] = wait
+                    p[controlOffKey] = state.controlOff
                 }
             }
         }
@@ -74,6 +81,7 @@ class LeisureRepository(
             day = p[dayKey] ?: 0L,
             sessionStartedAt = p[startedKey],
             sessionEndsAt = p[endsKey],
+            controlOff = p[controlOffKey] ?: false,
         )
         waitSeconds = LeisureLimits.clampWait(p[waitKey] ?: LeisureLimits.DEFAULT_WAIT_SECONDS)
         machine = LeisureMachine(clock, state)
@@ -97,6 +105,9 @@ class LeisureRepository(
 
     fun freeze() { commit { it.freeze() } }
 
+    /** Restricción del ocio encendida (por defecto) o apagada. Apagarla la confirma la UI con el bloqueo del dispositivo. */
+    fun setControl(on: Boolean) { commit { it.setControl(on); it.tick() } }
+
     fun setBudget(min: Int) { commit { it.setBudget(min); it.tick() } }
 
     fun setWaitSeconds(seconds: Int) {
@@ -112,6 +123,7 @@ class LeisureRepository(
         lastWrittenWait = waitSeconds
         _status.value = status
         _budget.value = m.state.dailyBudgetMin
+        _controlled.value = !m.state.controlOff
         _wait.value = waitSeconds
         return status
     }

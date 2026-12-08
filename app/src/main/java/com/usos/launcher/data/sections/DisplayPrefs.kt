@@ -60,6 +60,10 @@ data class MosaicPrefs(
     val musicPlayer: Boolean = false,
     /** Pestañas por sección en el cajón de apps (búsqueda sin texto). */
     val drawerTabs: Boolean = false,
+    /** Con Trabajo en pausa se ocultan todas sus apps, no solo las del perfil de trabajo (apagado). */
+    val workHideAll: Boolean = false,
+    /** Pausa de Trabajo propia del launcher (sin perfil de trabajo). */
+    val workPaused: Boolean = false,
 ) {
     /** Pestañas visibles en orden; nunca vacía (si se ocultan todas se ve la primera). */
     val visibleSections: List<com.usos.launcher.domain.Section>
@@ -131,5 +135,69 @@ object SectionTabs {
         if (from < 0) return order
         val to = (from + delta).coerceIn(0, order.lastIndex)
         return order.toMutableList().apply { removeAt(from); add(to, s) }
+    }
+}
+
+/** Alineación horizontal del bloque del reloj (reloj, tiempo y fecha). */
+enum class BlockAlign(@StringRes val labelRes: Int) {
+    CENTER(R.string.look_align_center), START(R.string.look_align_start), END(R.string.look_align_end);
+
+    companion object {
+        fun fromName(name: String?): BlockAlign = entries.firstOrNull { it.name == name } ?: CENTER
+    }
+}
+
+/** Reloj de texto: en una línea (como siempre) o en vertical (horas sobre minutos, más grande). */
+enum class TextClockLayout(@StringRes val labelRes: Int) {
+    ROW(R.string.look_text_clock_row), STACK(R.string.look_text_clock_stack);
+
+    companion object {
+        fun fromName(name: String?): TextClockLayout = entries.firstOrNull { it.name == name } ?: ROW
+    }
+}
+
+/** Nombre de la app en las piezas: abajo a la izquierda (como siempre), centrado o sin nombre. */
+enum class TileLabel(@StringRes val labelRes: Int) {
+    BOTTOM(R.string.look_label_bottom), CENTER(R.string.look_label_center), NONE(R.string.look_label_none);
+
+    companion object {
+        fun fromName(name: String?): TileLabel = entries.firstOrNull { it.name == name } ?: BOTTOM
+    }
+}
+
+/**
+ * Opciones de diseño del inicio (Ajustes > Inicio > Diseño). Los valores por defecto son el inicio de siempre:
+ * ninguna cambia lo que ya se ve hasta que se activa.
+ */
+data class HomeLook(
+    val showClock: Boolean = true,
+    val showDate: Boolean = true,
+    val showWeek: Boolean = true,
+    val clockAlign: BlockAlign = BlockAlign.CENTER,
+    val textClock: TextClockLayout = TextClockLayout.ROW,
+    val tileLabel: TileLabel = TileLabel.BOTTOM,
+    /** Nombres de app tal cual (sin pasarlos a mayúsculas) en piezas y cajón. */
+    val lowercase: Boolean = false,
+    /** Cabecera de sección pequeña y sin contador. */
+    val minimalHeaders: Boolean = false,
+    /** Nombre de la sección abierta en el color de acento. */
+    val accentOpen: Boolean = false,
+) {
+    fun appName(label: String): String = if (lowercase) label else label.uppercase()
+}
+
+/**
+ * Pausa de Trabajo: el perfil de trabajo de Android en pausa o la pausa propia del launcher ([manual], para quien
+ * no tiene perfil). Con la pausa propia, o con [hideAll] activo, se ocultan TODAS las apps de la sección Trabajo
+ * (asignadas a mano o automáticamente); si no, solo las del perfil en pausa. Pura.
+ */
+object WorkPause {
+    fun paused(profilePaused: Boolean, manual: Boolean): Boolean = profilePaused || manual
+
+    /** La app no se muestra en inicio, cajón ni dock. */
+    fun hides(isQuiet: Boolean, section: com.usos.launcher.domain.Section?, profilePaused: Boolean, manual: Boolean, hideAll: Boolean): Boolean {
+        if (isQuiet) return true
+        if (section != com.usos.launcher.domain.Section.WORK) return false
+        return manual || (profilePaused && hideAll)
     }
 }

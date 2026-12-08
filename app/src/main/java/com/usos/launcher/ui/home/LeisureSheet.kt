@@ -29,7 +29,7 @@ import com.usos.launcher.ui.theme.tap
 @Composable
 fun LeisureSheet(status: LeisureStatus?, onThaw: (Int) -> Unit, onCancelThaw: () -> Unit, onClose: () -> Unit) {
     BackHandler { onClose() }
-    LaunchedEffect(status) { if (status is LeisureStatus.Open) onClose() }
+    // Al abrirse el ocio el ViewModel cierra el panel (y abre la app que se tocó, si la hay).
     Column(
         Modifier.fillMaxSize().background(UsosColors.Background).tap { }
             .padding(
