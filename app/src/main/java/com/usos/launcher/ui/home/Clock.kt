@@ -1,6 +1,20 @@
 package com.usos.launcher.ui.home
 
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
+import com.usos.launcher.data.sections.DateStyle
+import com.usos.launcher.ui.theme.LocalOnAccent
+import com.usos.launcher.ui.theme.themed
 import androidx.compose.ui.res.stringResource
 import com.usos.launcher.R
 import android.content.BroadcastReceiver
@@ -30,6 +44,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.layout
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.usos.launcher.ui.theme.UsosColors
@@ -132,7 +149,7 @@ fun ClockBlock(
     look: com.usos.launcher.data.sections.HomeLook = com.usos.launcher.data.sections.HomeLook(),
 ) {
     val animated = clock.animated && LocalAnimationsEnabled.current
-    val breathes = animated && (clock.type == ClockType.DOTS || clock.type == ClockType.DIGITAL)
+    val breathes = animated && (clock.type == ClockType.DOTS || clock.type == ClockType.DIGITAL || clock.type == ClockType.DAYBAR)
     val needsTick = clock.seconds || breathes
     val tick = rememberSecondTick(needsTick)
     val time = if (needsTick) { tick.value; LocalDateTime.now() } else now
@@ -153,12 +170,22 @@ fun ClockBlock(
         com.usos.launcher.data.sections.BlockAlign.START -> Arrangement.Start
         com.usos.launcher.data.sections.BlockAlign.END -> Arrangement.End
     }
+    val clockModifier = if (onClock != null || onLongClock != null) Modifier.tap(onLongClick = onLongClock) { onClock?.invoke() } else Modifier
+    if (look.showClock && clock.type == ClockType.MONO &&
+        look.textClock == com.usos.launcher.data.sections.TextClockLayout.STACK &&
+        look.clockAlign != com.usos.launcher.data.sections.BlockAlign.CENTER
+    ) {
+        SideStackClock(
+            time, now.toLocalDate(), clock.seconds, look.showDate, look.dateStyle, look.clockOutline,
+            mirrored = look.clockAlign == com.usos.launcher.data.sections.BlockAlign.END,
+            clockModifier = clockModifier,
+        ) { if (shown != null) WeatherLabel(shown, weatherPrefs, weatherColor, onWeather) }
+        return
+    }
+    val outline = look.clockOutline
     val weatherBelow = shown != null && weatherPrefs.belowClock && look.showClock
     Column(Modifier.fillMaxWidth(), horizontalAlignment = align) {
-        if (look.showClock) Column(
-            if (onClock != null || onLongClock != null) Modifier.tap(onLongClick = onLongClock) { onClock?.invoke() } else Modifier,
-            horizontalAlignment = align,
-        ) {
+        if (look.showClock) Column(clockModifier, horizontalAlignment = align) {
         when (clock.type) {
             ClockType.DOTS -> {
                 DotText("%02d:%02d".format(time.hour, time.minute), 1f, animated, sep)
@@ -167,20 +194,25 @@ fun ClockBlock(
                     DotText("%02d".format(time.second), 0.5f, false, null)
                 }
             }
-            ClockType.DIGITAL -> DigitalClock(time, clock.seconds, sep)
+            ClockType.DIGITAL -> DigitalClock(time, clock.seconds, sep, outline)
             ClockType.MONO -> if (look.textClock == com.usos.launcher.data.sections.TextClockLayout.STACK) {
                 // Vertical: horas sobre minutos (y segundos, más pequeños), en mono grande.
                 Column(horizontalAlignment = align) {
                     UsosText("%02d".format(time.hour), MonoStackStyle, UsosColors.Text)
-                    UsosText("%02d".format(time.minute), MonoStackStyle, UsosColors.Text)
+                    ClockText(listOf("%02d".format(time.minute) to outline), MonoStackStyle, UsosColors.Text)
                     if (clock.seconds) UsosText("%02d".format(time.second), MonoClockStyle, UsosColors.TextSecondary)
                 }
-            } else UsosText(
-                if (clock.seconds) "%02d:%02d:%02d".format(time.hour, time.minute, time.second)
-                else "%02d:%02d".format(time.hour, time.minute),
+            } else ClockText(
+                listOfNotNull(
+                    "%02d:".format(time.hour) to false,
+                    "%02d".format(time.minute) to outline,
+                    if (clock.seconds) ":%02d".format(time.second) to false else null,
+                ),
                 MonoClockStyle, UsosColors.Text,
             )
             ClockType.ANALOG -> AnalogClock(time, clock.seconds)
+            ClockType.POSTER -> PosterClock(time, clock.seconds, outline, rowArrangement)
+            ClockType.DAYBAR -> DayBarClock(time, clock.seconds, align, animated, sep)
         }
         }
         if (weatherBelow) {
@@ -191,7 +223,7 @@ fun ClockBlock(
         if (look.showDate || weatherInRow) {
             if (look.showClock) Spacer(Modifier.height(if (weatherBelow) 7.dp else 15.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = rowArrangement) {
-                if (look.showDate) DateLabel(now.toLocalDate())
+                if (look.showDate) DateBlock(now.toLocalDate(), look.dateStyle, align)
                 if (weatherInRow) {
                     if (look.showDate) Spacer(Modifier.width(12.dp))
                     WeatherLabel(shown!!, weatherPrefs, weatherColor, onWeather, Modifier.weight(1f, fill = false))
@@ -212,16 +244,99 @@ private val MonoStackStyle = TextStyle(
     fontFamily = JetBrainsMono, fontWeight = FontWeight.Medium, fontSize = 56.sp, lineHeight = 58.sp, letterSpacing = 0.04.em,
 )
 
+/**
+ * Cifras del reloj vertical a un lado: horas y minutos en un solo texto de dos líneas con el interlineado
+ * apretado a la altura de las cifras (las dos líneas se leen como un bloque).
+ */
+private val SideDigitsStyle = TextStyle(
+    fontFamily = JetBrainsMono, fontWeight = FontWeight.Medium, fontSize = 80.sp, lineHeight = 70.sp,
+    letterSpacing = (-0.02).em, fontFeatureSettings = "tnum",
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+)
+/** Día de la semana de la fecha TÍTULO: un escalón por encima de la fecha clásica, sin competir con el reloj. */
+private val TitleWeekdayStyle = TextStyle(fontFamily = SpaceGrotesk, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 26.sp)
+private val SideSecondsStyle = TextStyle(
+    fontFamily = JetBrainsMono, fontWeight = FontWeight.Medium, fontSize = 20.sp, fontFeatureSettings = "tnum",
+)
+
+/**
+ * Reloj de texto vertical alineado a un lado: horas sobre minutos (a la altura del reloj de puntos por línea) y,
+ * en el otro lado, la fecha y el tiempo centrados en vertical respecto al reloj.
+ * La fecha va como título (CLASSIC y TITLE) o como hoja de calendario (SHEET). [mirrored] = reloj a la derecha.
+ */
+@Composable
+private fun SideStackClock(
+    time: LocalDateTime,
+    date: LocalDate,
+    seconds: Boolean,
+    showDate: Boolean,
+    dateStyle: DateStyle,
+    outline: Boolean,
+    mirrored: Boolean,
+    clockModifier: Modifier,
+    weather: @Composable () -> Unit,
+) {
+    val infoAlign = if (mirrored) Alignment.Start else Alignment.End
+    val digits: @Composable (Modifier) -> Unit = { m ->
+        ClockText(
+            listOf("%02d\n".format(time.hour) to false, "%02d".format(time.minute) to outline),
+            SideDigitsStyle.copy(textAlign = if (mirrored) TextAlign.End else TextAlign.Start),
+            UsosColors.Text, m.then(clockModifier), maxLines = 2,
+        )
+    }
+    val info: @Composable (Modifier) -> Unit = { m ->
+        Column(m, horizontalAlignment = infoAlign) {
+            if (seconds) UsosText("%02d".format(time.second), SideSecondsStyle, UsosColors.TextSecondary)
+            if (showDate) {
+                if (dateStyle == DateStyle.SHEET) DateSheet(date) else TitleDate(date, infoAlign)
+            }
+            weather()
+        }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (mirrored) {
+            info(Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            digits(Modifier)
+        } else {
+            digits(Modifier)
+            Spacer(Modifier.width(16.dp))
+            info(Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * Texto del reloj por trozos: los marcados con `true` se dibujan solo con el contorno (minutos en contorno).
+ * El grosor del trazo es proporcional al tamaño de la letra.
+ */
+@Composable
+private fun ClockText(
+    parts: List<Pair<String, Boolean>>,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+) {
+    val stroke = with(LocalDensity.current) { maxOf(style.fontSize.toPx() * 0.03f, 1.5.dp.toPx()) }
+    val text = buildAnnotatedString {
+        parts.forEach { (t, outlined) ->
+            if (outlined) withStyle(SpanStyle(drawStyle = Stroke(width = stroke))) { append(t) } else append(t)
+        }
+    }
+    BasicText(text, modifier, style.themed().copy(color = color), maxLines = maxLines, overflow = TextOverflow.Visible)
+}
+
 /** Digital grande en Space Grotesk; el separador "respira" si hay [sep]. */
 @Composable
-private fun DigitalClock(time: LocalDateTime, seconds: Boolean, sep: State<Float>?) {
+private fun DigitalClock(time: LocalDateTime, seconds: Boolean, sep: State<Float>?, outline: Boolean = false) {
     Row(verticalAlignment = Alignment.Top) {
         UsosText("%02d".format(time.hour), DigitalStyle, UsosColors.Text, Modifier.alignByBaseline())
         UsosText(
             ":", DigitalStyle, UsosColors.Text,
             Modifier.alignByBaseline().graphicsLayer { alpha = sep?.value ?: 1f },
         )
-        UsosText("%02d".format(time.minute), DigitalStyle, UsosColors.Text, Modifier.alignByBaseline())
+        ClockText(listOf("%02d".format(time.minute) to outline), DigitalStyle, UsosColors.Text, Modifier.alignByBaseline())
         if (seconds) {
             UsosText(
                 ":%02d".format(time.second), DigitalSecondsStyle, UsosColors.TextSecondary,
@@ -230,6 +345,130 @@ private fun DigitalClock(time: LocalDateTime, seconds: Boolean, sep: State<Float
         }
     }
 }
+
+/**
+ * Póster: «HH:MM» en una línea, todo al mismo tamaño, calculado para ocupar casi todo el ancho; los dos puntos en
+ * gris. Con segundos, la hora se reduce un poco y los segundos van al lado, pequeños.
+ */
+@Composable
+private fun PosterClock(time: LocalDateTime, seconds: Boolean, outline: Boolean, arrangement: Arrangement.Horizontal) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        // toSp divide por la escala de fuente: el póster ocupa lo mismo con cualquier tamaño de letra del sistema.
+        val size = with(density) { (maxWidth * if (seconds) 0.21f else 0.24f).toSp() }
+        val style = PosterStyle.copy(fontSize = size, lineHeight = size * 0.9f)
+        // Las cifras no bajan de la línea base: se descuenta el descendente para que la fecha quede a la misma
+        // distancia que en los demás relojes (se dibuja igual; solo cambia el alto que ocupa).
+        val cut = with(density) { (size * 0.16f).toPx() }.toInt()
+        Row(
+            Modifier.fillMaxWidth().layout { m, c ->
+                val pl = m.measure(c)
+                layout(pl.width, (pl.height - cut).coerceAtLeast(0)) { pl.place(0, 0) }
+            },
+            horizontalArrangement = arrangement,
+        ) {
+            UsosText("%02d".format(time.hour), style, UsosColors.Text, Modifier.alignByBaseline())
+            UsosText(":", style, UsosColors.TextSecondary, Modifier.alignByBaseline())
+            ClockText(listOf("%02d".format(time.minute) to outline), style, UsosColors.Text, Modifier.alignByBaseline())
+            if (seconds) UsosText(
+                "%02d".format(time.second), DigitalSecondsStyle, UsosColors.TextSecondary,
+                Modifier.alignByBaseline().padding(start = 8.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Barra del día: el reloj de puntos y, debajo, una fila de 24 puntos del mismo tamaño (uno por hora) a todo el
+ * ancho, como la semana. Horas pasadas en blanco, la actual en acento, las que faltan en gris; marcas cada 6 h.
+ */
+@Composable
+private fun DayBarClock(time: LocalDateTime, seconds: Boolean, align: Alignment.Horizontal, animated: Boolean, sep: State<Float>?) {
+    val accent = LocalAccent.current
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = align) {
+        DotText("%02d:%02d".format(time.hour, time.minute), 1f, animated, sep)
+        if (seconds) {
+            Spacer(Modifier.height(10.dp))
+            DotText("%02d".format(time.second), 0.5f, false, null)
+        }
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth()) {
+            for (h in 0 until 24) {
+                val c = when {
+                    h < time.hour -> UsosColors.Text
+                    h == time.hour -> accent
+                    else -> UsosColors.BorderStrong
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(DotMatrix.DOT_DP.dp).background(c, CircleShape))
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth()) {
+            for (h in 0 until 24) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (h % 6 == 0) UsosText(h.toString(), DayBarTickStyle, UsosColors.TextSecondary)
+                }
+            }
+        }
+    }
+}
+
+/** Fecha del inicio en la forma elegida ([DateStyle]). */
+@Composable
+private fun DateBlock(date: LocalDate, style: DateStyle, align: Alignment.Horizontal) {
+    when (style) {
+        DateStyle.CLASSIC -> DateLabel(date)
+        DateStyle.TITLE -> TitleDate(date, align)
+        DateStyle.SHEET -> DateSheet(date)
+    }
+}
+
+/** Día de la semana un poco mayor y, debajo, la fecha en el estilo clásico («Martes / 8 DE DICIEMBRE»). */
+@Composable
+private fun TitleDate(date: LocalDate, align: Alignment.Horizontal) {
+    val locale = LocalConfiguration.current.locales[0]
+    val weekday = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale)
+        .replaceFirstChar { it.titlecase(locale) }
+    val month = date.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale)
+    Column(horizontalAlignment = align) {
+        UsosText(weekday, TitleWeekdayStyle, UsosColors.Text)
+        Spacer(Modifier.height(4.dp))
+        UsosText(stringResource(R.string.clock_side_date, date.dayOfMonth, month).uppercase(locale), UsosType.Date, UsosColors.TextSecondary)
+    }
+}
+
+/** Hoja de calendario compacta: franja del mes en acento, el día y el día de la semana abreviado. */
+@Composable
+private fun DateSheet(date: LocalDate) {
+    val locale = LocalConfiguration.current.locales[0]
+    val month = date.month.getDisplayName(java.time.format.TextStyle.SHORT_STANDALONE, locale).trimEnd('.').uppercase(locale)
+    val weekday = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT_STANDALONE, locale).trimEnd('.').uppercase(locale)
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.width(60.dp).clip(shape).border(1.dp, UsosColors.BorderStrong, shape),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().background(LocalAccent.current).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+            UsosText(month, SheetMonthStyle, LocalOnAccent.current)
+        }
+        UsosText(date.dayOfMonth.toString(), SheetDayStyle, UsosColors.Text, Modifier.padding(top = 7.dp))
+        UsosText(weekday, SheetWeekdayStyle, UsosColors.TextSecondary, Modifier.padding(top = 3.dp, bottom = 7.dp))
+    }
+}
+
+private val PosterStyle = TextStyle(
+    fontFamily = SpaceGrotesk, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.03).em, fontFeatureSettings = "tnum",
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+)
+private val DayBarTickStyle = TextStyle(fontFamily = JetBrainsMono, fontWeight = FontWeight.Medium, fontSize = 10.sp)
+private val SheetMonthStyle = TextStyle(fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 0.14.em)
+private val SheetDayStyle = TextStyle(
+    fontFamily = SpaceGrotesk, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 28.sp,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+)
+private val SheetWeekdayStyle = TextStyle(fontFamily = JetBrainsMono, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 0.14.em)
 
 /** Analógico minimal: 12 puntos de hora y agujas finas (la de segundos, en acento). */
 @Composable

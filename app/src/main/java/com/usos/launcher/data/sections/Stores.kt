@@ -376,32 +376,32 @@ class DisplayStore(private val dataStore: DataStore<Preferences>) {
     private val minimalHeadersKey = booleanPreferencesKey("section_header_min")
     private val accentOpenKey = booleanPreferencesKey("section_open_accent")
 
-    val homeLook: Flow<HomeLook> = dataStore.data.map { p ->
-        HomeLook(
-            showClock = p[showClockKey] ?: true,
-            showDate = p[showDateKey] ?: true,
-            showWeek = p[showWeekKey] ?: true,
-            clockAlign = BlockAlign.fromName(p[clockAlignKey]),
-            textClock = TextClockLayout.fromName(p[textClockKey]),
-            tileLabel = TileLabel.fromName(p[tileLabelKey]),
-            lowercase = p[lowercaseKey] ?: false,
-            minimalHeaders = p[minimalHeadersKey] ?: false,
-            accentOpen = p[accentOpenKey] ?: false,
-        )
-    }.distinctUntilChanged()
+    private val dateStyleKey = stringPreferencesKey("home_date_style")
+    private val clockOutlineKey = booleanPreferencesKey("home_clock_outline")
+
+    private fun readLook(p: Preferences) = HomeLook(
+        showClock = p[showClockKey] ?: true,
+        showDate = p[showDateKey] ?: true,
+        showWeek = p[showWeekKey] ?: true,
+        clockAlign = BlockAlign.fromName(p[clockAlignKey]),
+        textClock = TextClockLayout.fromName(p[textClockKey]),
+        tileLabel = TileLabel.fromName(p[tileLabelKey]),
+        lowercase = p[lowercaseKey] ?: false,
+        minimalHeaders = p[minimalHeadersKey] ?: false,
+        accentOpen = p[accentOpenKey] ?: false,
+        dateStyle = DateStyle.fromName(p[dateStyleKey]),
+        clockOutline = p[clockOutlineKey] ?: false,
+    )
+
+    val homeLook: Flow<HomeLook> = dataStore.data.map { readLook(it) }.distinctUntilChanged()
 
     suspend fun updateHomeLook(change: (HomeLook) -> HomeLook) {
         dataStore.edit { p ->
-            val cur = HomeLook(
-                p[showClockKey] ?: true, p[showDateKey] ?: true, p[showWeekKey] ?: true,
-                BlockAlign.fromName(p[clockAlignKey]), TextClockLayout.fromName(p[textClockKey]),
-                TileLabel.fromName(p[tileLabelKey]), p[lowercaseKey] ?: false, p[minimalHeadersKey] ?: false,
-                p[accentOpenKey] ?: false,
-            )
-            val n = change(cur)
+            val n = change(readLook(p))
             p[showClockKey] = n.showClock; p[showDateKey] = n.showDate; p[showWeekKey] = n.showWeek
             p[clockAlignKey] = n.clockAlign.name; p[textClockKey] = n.textClock.name; p[tileLabelKey] = n.tileLabel.name
             p[lowercaseKey] = n.lowercase; p[minimalHeadersKey] = n.minimalHeaders; p[accentOpenKey] = n.accentOpen
+            p[dateStyleKey] = n.dateStyle.name; p[clockOutlineKey] = n.clockOutline
         }
     }
 

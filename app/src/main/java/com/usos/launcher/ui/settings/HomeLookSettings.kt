@@ -14,6 +14,7 @@ import com.usos.launcher.R
 import com.usos.launcher.UsosApp
 import com.usos.launcher.data.sections.BlockAlign
 import com.usos.launcher.data.sections.ClockType
+import com.usos.launcher.data.sections.DateStyle
 import com.usos.launcher.data.sections.HomeLook
 import com.usos.launcher.data.sections.MosaicPrefs
 import com.usos.launcher.data.sections.TextClockLayout
@@ -39,11 +40,18 @@ internal fun HomeLookSettings() {
     UsosRow(stringResource(R.string.look_show_clock)) { UsosSwitch(look.showClock, { v -> set { it.copy(showClock = v) } }) }
     UsosRow(stringResource(R.string.look_show_date)) { UsosSwitch(look.showDate, { v -> set { it.copy(showDate = v) } }) }
     UsosRow(stringResource(R.string.look_show_week)) { UsosSwitch(look.showWeek, { v -> set { it.copy(showWeek = v) } }) }
+    if (look.showDate) {
+        SubHeading(stringResource(R.string.look_date_style), top = 4.dp)
+        Choice(DateStyle.entries.map { stringResource(it.labelRes) }, look.dateStyle.ordinal, 3) { i -> set { it.copy(dateStyle = DateStyle.entries[i]) } }
+    }
     SubHeading(stringResource(R.string.look_clock_align), top = 4.dp)
     Choice(BlockAlign.entries.map { stringResource(it.labelRes) }, look.clockAlign.ordinal, 3) { i -> set { it.copy(clockAlign = BlockAlign.entries[i]) } }
     if (clockType.type == ClockType.MONO) {
         SubHeading(stringResource(R.string.look_text_clock), top = 4.dp)
         Choice(TextClockLayout.entries.map { stringResource(it.labelRes) }, look.textClock.ordinal, 2) { i -> set { it.copy(textClock = TextClockLayout.entries[i]) } }
+    }
+    if (clockType.type in OUTLINE_CLOCKS) {
+        UsosRow(stringResource(R.string.look_clock_outline)) { UsosSwitch(look.clockOutline, { v -> set { it.copy(clockOutline = v) } }) }
     }
     SubHeading(stringResource(R.string.look_tile_label), top = 4.dp)
     Choice(TileLabel.entries.map { stringResource(it.labelRes) }, look.tileLabel.ordinal, 3) { i -> set { it.copy(tileLabel = TileLabel.entries[i]) } }
@@ -52,6 +60,9 @@ internal fun HomeLookSettings() {
     UsosRow(stringResource(R.string.look_accent_open)) { UsosSwitch(look.accentOpen, { v -> set { it.copy(accentOpen = v) } }) }
     Spacer(Modifier.height(8.dp))
 }
+
+/** Relojes con cifras de texto, en los que se pueden dibujar los minutos solo con el contorno. */
+private val OUTLINE_CLOCKS = setOf(ClockType.DIGITAL, ClockType.MONO, ClockType.POSTER)
 
 /** Ajustes > Inicio > Trabajo: pausa propia y ocultar toda la sección mientras está en pausa. */
 @Composable

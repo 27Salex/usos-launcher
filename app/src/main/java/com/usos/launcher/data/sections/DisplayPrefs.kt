@@ -4,7 +4,11 @@ import androidx.annotation.StringRes
 import com.usos.launcher.R
 
 enum class ClockType(@StringRes val labelRes: Int) {
-    DOTS(R.string.clock_type_dots), DIGITAL(R.string.clock_type_digital), MONO(R.string.clock_type_mono), ANALOG(R.string.clock_type_analog);
+    DOTS(R.string.clock_type_dots), DIGITAL(R.string.clock_type_digital), MONO(R.string.clock_type_mono), ANALOG(R.string.clock_type_analog),
+    /** Hora enorme a todo el ancho y minutos pequeños al lado (1.1.10). */
+    POSTER(R.string.clock_type_poster),
+    /** Hora sobre una fila de 24 puntos con las horas ya pasadas del día (1.1.10). */
+    DAYBAR(R.string.clock_type_daybar);
 
     companion object {
         fun fromName(name: String?): ClockType = entries.firstOrNull { it.name == name } ?: DOTS
@@ -156,6 +160,15 @@ enum class TextClockLayout(@StringRes val labelRes: Int) {
     }
 }
 
+/** Forma de la fecha del inicio: la de siempre, título (día grande + fecha) u hoja de calendario. */
+enum class DateStyle(@StringRes val labelRes: Int) {
+    CLASSIC(R.string.look_date_classic), TITLE(R.string.look_date_title), SHEET(R.string.look_date_sheet);
+
+    companion object {
+        fun fromName(name: String?): DateStyle = entries.firstOrNull { it.name == name } ?: CLASSIC
+    }
+}
+
 /** Nombre de la app en las piezas: abajo a la izquierda (como siempre), centrado o sin nombre. */
 enum class TileLabel(@StringRes val labelRes: Int) {
     BOTTOM(R.string.look_label_bottom), CENTER(R.string.look_label_center), NONE(R.string.look_label_none);
@@ -182,6 +195,9 @@ data class HomeLook(
     val minimalHeaders: Boolean = false,
     /** Nombre de la sección abierta en el color de acento. */
     val accentOpen: Boolean = false,
+    val dateStyle: DateStyle = DateStyle.CLASSIC,
+    /** Minutos solo con el contorno (relojes Texto, Digital y Póster). */
+    val clockOutline: Boolean = false,
 ) {
     fun appName(label: String): String = if (lowercase) label else label.uppercase()
 }

@@ -64,10 +64,13 @@
 
     <!-- Reloj y fecha -->
     <string name="clock_date_format">%1$s %2$d %3$s</string>
+    <string name="clock_side_date">%1$d de %2$s</string>
     <string name="clock_type_dots">PUNTOS</string>
     <string name="clock_type_digital">DIGITAL</string>
     <string name="clock_type_mono">TEXTO</string>
     <string name="clock_type_analog">ANALÓGICO</string>
+    <string name="clock_type_poster">PÓSTER</string>
+    <string name="clock_type_daybar">BARRA DEL DÍA</string>
     <string name="icon_mode_none">NINGUNO</string>
     <string name="icon_mode_mono">MONOCROMO</string>
     <string name="icon_mode_color">COLOR</string>
@@ -465,6 +468,11 @@
     <string name="look_lowercase">Nombres de app sin mayúsculas</string>
     <string name="look_minimal_headers">Cabeceras de sección mínimas</string>
     <string name="look_accent_open">Sección abierta en color de acento</string>
+    <string name="look_date_style">FECHA</string>
+    <string name="look_date_classic">CLÁSICA</string>
+    <string name="look_date_title">TÍTULO</string>
+    <string name="look_date_sheet">HOJA</string>
+    <string name="look_clock_outline">Minutos en contorno</string>
     <string name="settings_work">TRABAJO</string>
     <string name="settings_work_paused">Pausar Trabajo</string>
     <string name="settings_work_hide_all">Ocultar todo Trabajo en pausa</string>
