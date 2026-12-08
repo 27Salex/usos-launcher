@@ -189,7 +189,7 @@
 
     <!-- Primer arranque -->
     <string name="onboarding_title">First run</string>
-    <string name="onboarding_intro">FOUR STEPS. YOU CAN SKIP THEM AND COME BACK FROM SETTINGS (LONG-PRESS THE CLOCK).</string>
+    <string name="onboarding_intro">FOUR STEPS. YOU CAN SKIP THEM AND REPEAT THEM FROM SETTINGS › SYSTEM.</string>
     <string name="onboarding_step1_title">1 · HOME APP</string>
     <string name="onboarding_step1_text">So the home button opens Usos.</string>
     <string name="onboarding_pick_home">SET USOS AS HOME</string>

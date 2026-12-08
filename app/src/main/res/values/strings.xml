@@ -189,7 +189,7 @@
 
     <!-- Primer arranque -->
     <string name="onboarding_title">Primer arranque</string>
-    <string name="onboarding_intro">CUATRO PASOS. PUEDES SALTARLOS Y VOLVER DESDE AJUSTES (PULSACIÓN LARGA EN EL RELOJ).</string>
+    <string name="onboarding_intro">CUATRO PASOS. PUEDES SALTARLOS Y REPETIRLOS DESDE AJUSTES › SISTEMA.</string>
     <string name="onboarding_step1_title">1 · APP DE INICIO</string>
     <string name="onboarding_step1_text">Para que el botón de inicio abra Usos.</string>
     <string name="onboarding_pick_home">ELEGIR USOS COMO INICIO</string>
