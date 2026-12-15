@@ -73,10 +73,13 @@
             android:label="@string/drive_title"
             android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
-        <!-- «Añadir a pantalla de inicio» de navegadores y apps: acepta el acceso directo fijado. -->
+        <!-- «Añadir a pantalla de inicio» de navegadores y apps: acepta el acceso directo fijado.
+             taskAffinity vacía: el sistema la abre con NEW_TASK|CLEAR_TASK y, con la afinidad del paquete, entraba
+             en la tarea de inicio y la vaciaba (HomeActivity destruida; en Samsung salía «Select a Home app»). -->
         <activity
             android:name=".ui.home.PinShortcutActivity"
             android:exported="true"
+            android:taskAffinity=""
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
